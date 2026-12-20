@@ -1,7 +1,7 @@
 import { bboxContains, bboxIntersects, bboxOfShape, type BBox } from './bbox';
 import { intersectPrimitives } from './intersect';
 import { primitivesOf } from './primitives';
-import { lineShape, type LineShape, type Shape } from './shapes';
+import { lineShape, type AnyShape, type LineShape } from './shapes';
 import { vec } from './vec';
 
 /** Normalized rectangle spanned by two arbitrary corners. */
@@ -18,13 +18,13 @@ export function rectEdges(r: BBox): LineShape[] {
 }
 
 /** Window selection: the shape lies completely inside the rectangle (boundary inclusive). */
-export const shapeInsideRect = (s: Shape, r: BBox): boolean => bboxContains(r, bboxOfShape(s));
+export const shapeInsideRect = (s: AnyShape, r: BBox): boolean => bboxContains(r, bboxOfShape(s));
 
 /**
  * Crossing selection: the shape lies inside the rectangle or touches/crosses its boundary.
  * A shape that encloses the whole rectangle without touching it is not selected (as in AutoCAD).
  */
-export function shapeCrossesRect(s: Shape, r: BBox): boolean {
+export function shapeCrossesRect(s: AnyShape, r: BBox): boolean {
   if (!bboxIntersects(bboxOfShape(s), r)) return false;
   if (shapeInsideRect(s, r)) return true;
   const edges = rectEdges(r);

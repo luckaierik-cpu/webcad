@@ -35,7 +35,32 @@ export interface PolylineShape {
   readonly closed: boolean;
 }
 
+/** Curve shapes: everything geometric algorithms (trim, offset, fillet, snap…) operate on. */
 export type Shape = LineShape | CircleShape | ArcShape | PolylineShape;
+
+export type DimType = 'linear' | 'aligned' | 'radius' | 'diameter';
+
+/**
+ * Non-associative dimension. Only definition points are stored; lines, arrows and text are derived
+ * (geometry/dimension.ts).
+ * - linear / aligned: p1, p2 = extension line origins; loc = any point on the dimension line.
+ * - radius: p1 = center, p2 = point on the curve; loc = text location.
+ * - diameter: p1, p2 = opposite points on the circle; loc = text location.
+ * rotation = direction of the dimension line of a linear dimension (radians); ignored otherwise.
+ */
+export interface DimensionShape {
+  readonly kind: 'dimension';
+  readonly dimType: DimType;
+  readonly p1: Vec2;
+  readonly p2: Vec2;
+  readonly loc: Vec2;
+  readonly rotation: number;
+}
+
+/** Any drawable shape (curves and annotations). */
+export type AnyShape = Shape | DimensionShape;
+
+export const isCurve = <S extends AnyShape>(s: S): s is Exclude<S, DimensionShape> => s.kind !== 'dimension';
 
 /** Atomic curve pieces that all algorithms operate on. */
 export type Primitive = LineShape | CircleShape | ArcShape;
@@ -53,4 +78,12 @@ export const polylineShape = (vertices: readonly PolyVertex[], closed: boolean):
   kind: 'polyline',
   vertices,
   closed,
+});
+export const dimensionShape = (dimType: DimType, p1: Vec2, p2: Vec2, loc: Vec2, rotation = 0): DimensionShape => ({
+  kind: 'dimension',
+  dimType,
+  p1,
+  p2,
+  loc,
+  rotation,
 });

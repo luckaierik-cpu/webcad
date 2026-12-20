@@ -1,11 +1,15 @@
 import { angleOf, normalizeAngle } from './angle';
-import { arcShape, circleShape, lineShape, polylineShape, type Shape } from './shapes';
+import { arcShape, circleShape, dimensionShape, lineShape, polylineShape, type AnyShape, type Shape } from './shapes';
 import { EPS_POINT } from './tolerance';
 import { add, distance, dot, rotateAround, scale, sub, vec, type Vec2 } from './vec';
 
 /** Moves a shape by the vector d. */
-export function translateShape(s: Shape, d: Vec2): Shape {
+export function translateShape(s: Shape, d: Vec2): Shape;
+export function translateShape(s: AnyShape, d: Vec2): AnyShape;
+export function translateShape(s: AnyShape, d: Vec2): AnyShape {
   switch (s.kind) {
+    case 'dimension':
+      return dimensionShape(s.dimType, add(s.p1, d), add(s.p2, d), add(s.loc, d), s.rotation);
     case 'line':
       return lineShape(add(s.p1, d), add(s.p2, d));
     case 'circle':
@@ -21,9 +25,13 @@ export function translateShape(s: Shape, d: Vec2): Shape {
 }
 
 /** Rotates a shape around center by angle (radians, CCW positive). */
-export function rotateShape(s: Shape, center: Vec2, angle: number): Shape {
+export function rotateShape(s: Shape, center: Vec2, angle: number): Shape;
+export function rotateShape(s: AnyShape, center: Vec2, angle: number): AnyShape;
+export function rotateShape(s: AnyShape, center: Vec2, angle: number): AnyShape {
   const r = (p: Vec2) => rotateAround(p, center, angle);
   switch (s.kind) {
+    case 'dimension':
+      return dimensionShape(s.dimType, r(s.p1), r(s.p2), r(s.loc), normalizeAngle(s.rotation + angle));
     case 'line':
       return lineShape(r(s.p1), r(s.p2));
     case 'circle':
@@ -51,13 +59,19 @@ export function reflectPoint(p: Vec2, a: Vec2, b: Vec2): Vec2 {
 
 /**
  * Mirrors a shape across the line a–b. Arcs stay CCW: a reflection reverses orientation, so the
- * mirrored start is the reflected end. Polyline bulges change sign. Null when a and b coincide.
+ * mirrored start is the reflected end. Polyline bulges change sign. Dimensions keep readable text.
+ * Null when a and b coincide.
  */
-export function mirrorShape(s: Shape, a: Vec2, b: Vec2): Shape | null {
+export function mirrorShape(s: Shape, a: Vec2, b: Vec2): Shape | null;
+export function mirrorShape(s: AnyShape, a: Vec2, b: Vec2): AnyShape | null;
+export function mirrorShape(s: AnyShape, a: Vec2, b: Vec2): AnyShape | null {
   if (distance(a, b) < EPS_POINT) return null;
   const m = (p: Vec2) => reflectPoint(p, a, b);
   const phi = angleOf(sub(b, a));
   switch (s.kind) {
+    case 'dimension':
+      // Text stays readable: it is derived from the mirrored definition points.
+      return dimensionShape(s.dimType, m(s.p1), m(s.p2), m(s.loc), normalizeAngle(2 * phi - s.rotation));
     case 'line':
       return lineShape(m(s.p1), m(s.p2));
     case 'circle':

@@ -1,7 +1,8 @@
 import { isAngleInCcwRange } from './angle';
 import { arcEndPoint, arcStartPoint } from './arc';
+import { dimensionPoints } from './dimension';
 import { primitivesOf } from './primitives';
-import type { Primitive, Shape } from './shapes';
+import type { AnyShape, Primitive } from './shapes';
 import type { Vec2 } from './vec';
 
 export interface BBox {
@@ -70,7 +71,8 @@ export function bboxOfPrimitive(p: Primitive): BBox {
   }
 }
 
-export function bboxOfShape(s: Shape): BBox {
+export function bboxOfShape(s: AnyShape): BBox {
+  if (s.kind === 'dimension') return bboxOfPoints(dimensionPoints(s));
   if (s.kind === 'polyline') {
     let b = bboxOfPoints(s.vertices);
     for (const p of primitivesOf(s)) b = bboxUnion(b, bboxOfPrimitive(p));

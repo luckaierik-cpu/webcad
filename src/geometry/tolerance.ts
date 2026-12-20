@@ -10,3 +10,5 @@ export const EPS_ANGLE = 1e-12;
 export const EPS_REL = 1e-12;
 /** Tolerance for dimensionless curve parameters (see geometry/curve.ts). */
 export const EPS_PARAM = 1e-12;
+/** Angular tolerance for direction decisions that must ignore rounding noise (text readability). */
+export const EPS_DIR = 1e-9;

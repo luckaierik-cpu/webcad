@@ -2,7 +2,7 @@ import { angleOf, isAngleInCcwRange } from './angle';
 import { arcEndPoint, arcStartPoint, pointOnCircle } from './arc';
 import { isOnPrimitiveBounds } from './intersect';
 import { primitivesOf } from './primitives';
-import type { Primitive, Shape } from './shapes';
+import type { AnyShape, Primitive } from './shapes';
 import { EPS_LEN, EPS_POINT } from './tolerance';
 import { add, distance, dot, scale, sub, type Vec2 } from './vec';
 
@@ -39,7 +39,7 @@ export function closestPointOnPrimitive(p: Vec2, prim: Primitive): Vec2 {
 }
 
 /** Nearest point on a shape and its distance. */
-export function closestPointOnShape(p: Vec2, shape: Shape): { point: Vec2; distance: number } | null {
+export function closestPointOnShape(p: Vec2, shape: AnyShape): { point: Vec2; distance: number } | null {
   let best: { point: Vec2; distance: number } | null = null;
   for (const prim of primitivesOf(shape)) {
     const q = closestPointOnPrimitive(p, prim);
@@ -49,7 +49,7 @@ export function closestPointOnShape(p: Vec2, shape: Shape): { point: Vec2; dista
   return best;
 }
 
-export const distanceToShape = (p: Vec2, shape: Shape): number => closestPointOnShape(p, shape)?.distance ?? Infinity;
+export const distanceToShape = (p: Vec2, shape: AnyShape): number => closestPointOnShape(p, shape)?.distance ?? Infinity;
 
 /**
  * Feet of perpendiculars from p onto a bounded primitive (points where the line from p meets the
