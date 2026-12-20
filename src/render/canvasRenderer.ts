@@ -1,5 +1,5 @@
 import { bboxIntersects, bboxOfShape } from '../geometry/bbox';
-import { dimensionGeometry, type DimGeometry } from '../geometry/dimension';
+import { dimensionGeometry, screenDimStyle, type DimGeometry } from '../geometry/dimension';
 import { primitivesOf } from '../geometry/primitives';
 import type { AnyShape, Primitive } from '../geometry/shapes';
 import { vec, type Vec2 } from '../geometry/vec';
@@ -59,13 +59,21 @@ const COLORS = {
   crossingFill: 'rgba(90,210,106,0.12)',
 };
 
-/** Dimension text below this size in screen px is not drawn. */
-const MIN_TEXT_PX = 3;
 const DIM_FONT = 'system-ui, sans-serif';
+
+/** What was drawn for one dimension in the last frame (screen px); read by tests via the debug state. */
+export interface DrawnDimension {
+  readonly value: string;
+  readonly text: { readonly x: number; readonly y: number; readonly px: number; readonly width: number };
+  /** Screen centroids of the filled arrow triangles. */
+  readonly arrows: readonly { readonly x: number; readonly y: number }[];
+}
 
 /** Draws a frame onto a 2D canvas. Reads the model; never modifies it. */
 export class CanvasRenderer {
   private readonly ctx: CanvasRenderingContext2D;
+  /** Dimensions drawn in the last frame. */
+  drawnDimensions: DrawnDimension[] = [];
 
   constructor(private readonly canvas: HTMLCanvasElement) {
     const ctx = canvas.getContext('2d');
@@ -86,6 +94,7 @@ export class CanvasRenderer {
 
   draw(f: FrameState): void {
     const { ctx } = this;
+    this.drawnDimensions = [];
     ctx.fillStyle = COLORS.background;
     ctx.fillRect(0, 0, f.viewport.width, f.viewport.height);
     if (f.showGrid) this.drawGrid(f.camera, f.viewport);
@@ -146,7 +155,8 @@ export class CanvasRenderer {
     ctx.beginPath();
     for (const s of shapes) {
       if (s.kind === 'dimension') {
-        const g = dimensionGeometry(s);
+        // Text, arrows and extension offsets keep their screen size at every zoom (px, not mm).
+        const g = dimensionGeometry(s, screenDimStyle(cam.scale));
         dims.push(g);
         for (const l of g.lines) this.pathPrimitive(l, cam, vp);
       } else for (const p of primitivesOf(s)) this.pathPrimitive(p, cam, vp);
@@ -170,7 +180,6 @@ export class CanvasRenderer {
     }
     ctx.fill();
     const px = dims[0]!.text.height * cam.scale;
-    if (px < MIN_TEXT_PX) return; // unreadably small: skip text (the lines still show the dimension)
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.font = `${px}px ${DIM_FONT}`;
@@ -181,6 +190,14 @@ export class CanvasRenderer {
       ctx.rotate(-g.text.angle); // Y flip: world CCW is screen clockwise
       ctx.fillText(g.text.value, 0, 0);
       ctx.restore();
+      this.drawnDimensions.push({
+        value: g.text.value,
+        text: { x: p.x, y: p.y, px, width: ctx.measureText(g.text.value).width },
+        arrows: g.arrows.map((tri) => {
+          const q = tri.map((v) => worldToScreen(cam, vp, v));
+          return { x: (q[0]!.x + q[1]!.x + q[2]!.x) / 3, y: (q[0]!.y + q[1]!.y + q[2]!.y) / 3 };
+        }),
+      });
     }
     ctx.textAlign = 'start';
     ctx.textBaseline = 'alphabetic';

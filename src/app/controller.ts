@@ -692,6 +692,7 @@ export class AppController {
       fileName: this.store.get().fileName,
       restoreOffer: this.store.get().restoreOffer,
       autosavePending: this.autosaveTimer !== null,
+      dimensions: this.renderer?.drawnDimensions ?? [],
     };
   }
 
