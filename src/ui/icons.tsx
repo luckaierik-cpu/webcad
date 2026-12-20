@@ -115,6 +115,67 @@ export const icons: Record<string, ReactElement> = {
       <path d="M4 5v4M4 5h4" strokeDasharray="2 2" />
     </svg>
   ),
+  dimLinear: (
+    <svg viewBox="0 0 24 24" {...P}>
+      <path d="M4 20v-9M20 20v-9" />
+      <path d="M4 14h16" />
+      <path d="m7 12-3 2 3 2M17 12l3 2-3 2" />
+      <path d="M9 9h6" strokeWidth={1.4} />
+    </svg>
+  ),
+  dimAligned: (
+    <svg viewBox="0 0 24 24" {...P}>
+      <path d="m3 15 6-6M15 21l6-6" strokeDasharray="2 1.6" />
+      <path d="M6 12 18 18" transform="translate(0 -4) rotate(-45 12 15)" />
+      <path d="M5 13 13 5" />
+      <path d="M13 5l-3.5 .8M13 5l-.8 3.5M5 13l3.5-.8M5 13l.8-3.5" />
+    </svg>
+  ),
+  dimRadius: (
+    <svg viewBox="0 0 24 24" {...P}>
+      <path d="M4 20A16 16 0 0 1 20 4" />
+      <path d="M4 4l10.5 10.5" transform="translate(16 16) rotate(180)" />
+      <path d="M16.2 15.3 9 8" />
+      <path d="m16.3 15.4-3.6-.6M16.3 15.4l-.6-3.6" />
+    </svg>
+  ),
+  dimDiameter: (
+    <svg viewBox="0 0 24 24" {...P}>
+      <circle cx="12" cy="12" r="8" />
+      <path d="M6.3 17.7 17.7 6.3" />
+      <path d="m17.7 6.3-3.6.7M17.7 6.3l-.7 3.6M6.3 17.7l3.6-.7M6.3 17.7l.7-3.6" />
+    </svg>
+  ),
+  newDrawing: (
+    <svg viewBox="0 0 24 24" {...P}>
+      <path d="M6 3h8l4 4v14H6z" />
+      <path d="M14 3v4h4M12 11v6M9 14h6" />
+    </svg>
+  ),
+  open: (
+    <svg viewBox="0 0 24 24" {...P}>
+      <path d="M3 7h6l2 2h10v10H3z" />
+      <path d="M12 17v-5M9.5 14 12 11.5 14.5 14" />
+    </svg>
+  ),
+  save: (
+    <svg viewBox="0 0 24 24" {...P}>
+      <path d="M4 4h13l3 3v13H4z" />
+      <path d="M8 4v5h8V4M8 20v-6h8v6" />
+    </svg>
+  ),
+  dxfExport: (
+    <svg viewBox="0 0 24 24" {...P}>
+      <path d="M6 3h8l4 4v6M6 3v18h7" />
+      <path d="M18 15v6M15 18l3 3 3-3" />
+    </svg>
+  ),
+  dxfImport: (
+    <svg viewBox="0 0 24 24" {...P}>
+      <path d="M6 3h8l4 4v6M6 3v18h7" />
+      <path d="M18 21v-6M15 18l3-3 3 3" />
+    </svg>
+  ),
   eye: (
     <svg viewBox="0 0 24 24" {...P}>
       <path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12z" />

@@ -7,13 +7,21 @@ import { useStore } from './useStore';
 
 const DRAW_TOOL_IDS = ['line', 'pline', 'rect', 'circle', 'arc'];
 const MODIFY_TOOL_IDS = ['erase', 'move', 'copy', 'rotate', 'mirror', 'offset', 'trim', 'extend', 'fillet'];
+const DIM_TOOL_IDS = ['dimLinear', 'dimAligned', 'dimRadius', 'dimDiameter'];
+const FILE_COMMANDS = [
+  { id: 'newDrawing', names: 'NOVY, NEW' },
+  { id: 'open', names: 'OTVOR, OPEN' },
+  { id: 'save', names: 'ULOZ, SAVE' },
+  { id: 'dxfExport', names: 'DXFEXPORT, DXFOUT' },
+  { id: 'dxfImport', names: 'DXFIMPORT, DXFIN' },
+] as const;
 
 const byIds = (ids: readonly string[]): ToolDef[] =>
   ids.map((id) => TOOLS.find((t) => t.id === id)).filter((t): t is ToolDef => t !== undefined);
 
 /**
- * Two groups: drawing + view/undo, and modify tools. Portrait (~412 px): one row each;
- * landscape / desktop: both groups in one row.
+ * Three groups: drawing + view/undo, modify tools, dimensions + files. Portrait (~412 px): one row
+ * each; wide screens: groups side by side (they wrap when the row is too narrow).
  */
 export function Toolbar() {
   const c = useController();
@@ -62,6 +70,22 @@ export function Toolbar() {
       </div>
       <div className="tool-group" role="group" aria-label={sk.toolbar.modify}>
         {byIds(MODIFY_TOOL_IDS).map(toolButton)}
+      </div>
+      <div className="tool-group" role="group" aria-label={sk.toolbar.annotate}>
+        {byIds(DIM_TOOL_IDS).map(toolButton)}
+        <span className="sep" />
+        {FILE_COMMANDS.map((f) => (
+          <button
+            key={f.id}
+            className="tool"
+            onClick={() => c.instant(f.id)}
+            title={`${sk.tools[f.id]} (${f.names})`}
+            data-tool={f.id}
+          >
+            {icons[f.id]}
+            <span>{sk.toolsShort[f.id]}</span>
+          </button>
+        ))}
       </div>
     </nav>
   );

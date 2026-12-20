@@ -24,7 +24,7 @@ button { font: inherit; color: inherit; -webkit-tap-highlight-color: transparent
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
 }
 
-/* Toolbar: two groups (draw + view/undo, modify); one row each in portrait, one row together when wide. */
+/* Toolbar: three groups (draw + view/undo, modify, dimensions + files); one row each in portrait. */
 .toolbar {
   display: flex;
   flex-wrap: wrap;
@@ -301,6 +301,15 @@ button { font: inherit; color: inherit; -webkit-tap-highlight-color: transparent
   border-radius: 8px;
   font-size: 13px;
 }
+/* Autosave restore offer: full width on a phone, buttons ≥ 44 px. */
+.banner.restore {
+  z-index: 5;
+  width: min(440px, calc(100% - 16px));
+  flex-wrap: wrap;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
+}
+.banner.restore .restore-text { display: flex; flex-direction: column; gap: 2px; flex: 1 1 200px; }
+.banner.restore .chip { min-height: 44px; min-width: 88px; }
 
 @media (min-width: 900px) {
   .history { height: 5.6em; }
@@ -310,9 +319,12 @@ button { font: inherit; color: inherit; -webkit-tap-highlight-color: transparent
   .app {
     grid-template-columns: minmax(0, 1fr) minmax(280px, 34%);
     grid-template-rows: auto 1fr;
-    grid-template-areas: 'toolbar toolbar' 'canvas side';
+    /* The side column takes the full height so Enter / Esc stay on screen; the toolbar (3 rows of
+       9 targets) sits above the canvas only. */
+    grid-template-areas: 'toolbar side' 'canvas side';
   }
   .side { border-left: 1px solid var(--border); overflow-y: auto; }
+  .toolbar .tool-group { flex: 1 1 100%; min-width: 0; }
   /* Everything incl. the keypad's Enter must fit ~360 px of height. */
   .history { height: 1.5em; }
   .options { height: 36px; padding-bottom: 2px; }
@@ -324,9 +336,12 @@ button { font: inherit; color: inherit; -webkit-tap-highlight-color: transparent
   .tool { min-height: 38px; padding: 2px; }
   .tool svg { width: 18px; height: 18px; }
 }
+/* Wide screens: groups side by side; a group never gets narrower than 9 touch targets, so on a
+   landscape phone the third group wraps to a second row instead of shrinking the buttons < 44 px. */
 @media (min-width: 760px) {
-  .tool-group { flex: 1 1 0; }
+  .tool-group { flex: 1 1 0; min-width: calc(9 * 46px); }
 }
-@media (pointer: fine) and (min-width: 1200px) {
+@media (pointer: fine) and (min-width: 1800px) {
   .tool { min-width: 58px; }
+  .tool-group { min-width: calc(10 * 60px); }
 }
