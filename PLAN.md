@@ -355,6 +355,21 @@ Správanie, ktoré PLAN.md neurčoval presne; zvolené podľa AutoCAD-u, prípad
 - **Vrstvy:** názov max. 31 znakov, unikátny bez ohľadu na veľkosť písmen; vrstvu „0“ nemožno premenovať ani zmazať; zmazať možno len prázdnu, neaktuálnu vrstvu. Nová vrstva nie je automaticky aktuálna. Všetky zmeny vrstiev (aj aktuálna vrstva) sú krokom Späť/Znovu. Objekty na zamknutej vrstve sa kreslia stlmene, nedajú sa vybrať ani upraviť, ale slúžia na uchopenie a ako hrany.
 - **Návrh (neimplementované, nie je v PLAN.md):** presun objektov do inej vrstvy (vlastnosti objektu), uzly (grips).
 
+## 8c. M3 – spresnenia pri implementácii (2026-12-20)
+
+- **Kóty – model:** `DimensionShape` ukladá len definičné body (`p1`, `p2`, `loc`, `rotation`); čiary, šípky a text odvodzuje čistá funkcia `geometry/dimension.ts`. Kóta je entita ako ostatné (výber, POSUN/KOPIA/OTOC/ZRKADLI, vrstvy, Späť), ale **nie je** cieľom ani hranou ORIEZNI/PREDLZ/ODSAD/ZAOBLI a **nie je** cieľom uchopenia (jej body sú odvodené).
+- **Kóty – správanie:** KOTALIN určí vodorovnú/zvislú podľa polohy kurzora (nad/pod = vodorovná, vľavo/vpravo = zvislá), voľby `H`/`V` smer zafixujú. KOTAPOL/KOTAPRIEM berú kružnicu, oblúk **aj oblúkový segment lomenej čiary** (napr. zaoblený roh obdĺžnika R5); bod mimo oblúka sa pritiahne k bližšiemu koncu. Nulová hodnota → hlásenie. Kóta ide do aktuálnej vrstvy.
+- **Kóty – štýl ISO-25:** text nad kótovacou čiarou, zarovnaný s ňou, vždy čitateľný (zvislý zdola nahor). Šípky dnu, ak sa medzi pomocné čiary nezmestia (< 2× 2,5 mm), idú von. Text polomeru/priemeru vnútri alebo mimo podľa umiestnenia. **Obmedzenie:** široký text sa pri lineárnej kóte neposúva mimo pomocných čiar (môže presahovať).
+- **Desatinná čiarka v DXF:** R12 nemá nastavenie oddeľovača (DIMDSEP je až od R2000), preto sa text kóty zapisuje explicitne (`1=12,5`, `R5`, `%%c20`). Dôsledok: v AutoCADe sa kóta po natiahnutí neprepočíta (je neasociatívna aj tu).
+- **Otvoriť, Nový a Import DXF nahradia výkres jedným krokom Späť** (bez potvrdzovacieho dialógu, nič sa nestratí). Odchýlka od AutoCADu, ktorý otvára nové okno.
+- **Autosave:** ukladá sa 1 s po zmene a pri skrytí/zatvorení stránky. Ponuka „Obnoviť neuložený výkres?“ sa zobrazí len pre výkres zmenený po poslednom uložení do súboru (alebo importovaný). Kým sa používateľ nerozhodne, autosave stojí (starý záznam sa neprepíše). Plné úložisko → hlásenie v histórii.
+- **Súbory:** projekt `vykres.webcad.json` (meno sa pamätá podľa posledného uloženia/otvorenia). Android: stiahnutie do Stiahnutých súborov a výber súboru; desktop Chrome: dialóg uloženia. Import DXF nemá filter prípon (Android by .dxf mohol zašedniť); súbor, ktorý nie je platné UTF-8, sa číta ako Windows-1250.
+- **DXF export:** názvy vrstiev sa upravia pre R12 (bez diakritiky, VEĽKÉ, `[A-Z0-9_$-]`, max. 31 znakov, jedinečné: „Kóty a texty“ → `KOTY_A_TEXTY`). Vypnutá vrstva = záporná farba, zamknutá = príznak 4. Bez handle-ov (R12 ich nevyžaduje).
+- **DXF import:** farby a typy čiar jednotlivých entít sa neprenášajú (len farby vrstiev). Zamrznutá vrstva = skrytá. Entity z papierového priestoru, s nulovou dĺžkou alebo nakloneným OCS sa vynechajú a spočítajú. `$INSUNITS` ≠ mm → upozornenie, súradnice sa neprepočítavajú. Bloky (INSERT), texty, šrafy → „Preskočené: …“. Kóty sa prepočítajú z definičných bodov (explicitný text z iného programu sa ignoruje).
+- **Toolbar:** tretí riadok „Kóty a súbory“ (9 tlačidiel). Portrét: plátno ~320 px na výšku (predtým ~370). **Landscape:** bočný panel zaberá celú výšku, toolbar (3 riadky) je len nad plátnom – plátno ~600×290 px na 915×412.
+- **Overenie DXF v kontajneri:** round-trip testy, `ezdxf` audit (0 chýb), LibreCAD 2.2 (má len `dxf2pdf`, nie `dxf2png`; PDF → PNG cez pdftoppm) – `scripts/verify-dxf.py`. Pozor: LibreCAD kóty prepočítava sám z definičných bodov (anonymný blok ignoruje); AutoCAD zobrazuje blok.
+- **Návrh (neimplementované):** úprava textu kóty, posun textu mimo pomocných čiar, import blokov (INSERT → rozloženie).
+
 ## 9. Neskôr – návrh (teraz sa NEIMPLEMENTUJE)
 
 ### 9.1 3D: extrúzia cez replicad (OpenCascade)
