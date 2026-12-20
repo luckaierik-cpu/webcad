@@ -38,6 +38,9 @@ export class DomInput {
       canvas.addEventListener(type, (e) => this.pointer(e as PointerEvent), { ...o, passive: false });
     }
     canvas.addEventListener('wheel', (e) => this.wheel(e), { ...o, passive: false });
+    // Pointer events drive all canvas gestures. Cancelling the touch events too keeps the browser from
+    // running its own gesture recognition (scroll/fling), which would swallow the next tap elsewhere.
+    for (const type of ['touchstart', 'touchmove']) canvas.addEventListener(type, (e) => e.preventDefault(), { ...o, passive: false });
     canvas.addEventListener('contextmenu', (e) => e.preventDefault(), o);
     canvas.addEventListener('mousedown', (e) => e.button === 1 && e.preventDefault(), o); // no autoscroll
     window.addEventListener('keydown', (e) => this.key(e), o);

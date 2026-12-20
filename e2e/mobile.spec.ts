@@ -79,6 +79,18 @@ test('pen mode: one finger pans (never draws), finger tap does nothing', async (
   expect((before.camera.cx - after.camera.cx) * after.camera.scale).toBeCloseTo(60, 0);
 });
 
+test('toolbar tap right after a fast one-finger pan is not swallowed by a browser fling', async ({ page }) => {
+  const box = (await page.getByTestId('canvas').boundingBox())!;
+  const from = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  const t = await touchSession(page);
+  await t.send('touchStart', [{ ...from, id: 1 }]);
+  for (let i = 1; i <= 8; i++) await t.send('touchMove', [{ x: from.x, y: from.y + i * 6, id: 1 }]);
+  await t.send('touchEnd', []); // lifted at full speed
+  await t.close();
+  await page.locator('[data-tool="circle"]').tap();
+  expect((await state(page)).activeTool).toBe('circle');
+});
+
 test('two-finger pinch zooms and pans', async ({ page }) => {
   const box = (await page.getByTestId('canvas').boundingBox())!;
   const cx = box.x + box.width / 2;
