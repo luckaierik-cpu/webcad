@@ -22,6 +22,7 @@ Webová 2D CAD aplikácia v štýle AutoCAD-u pre mobil (Android, dotyk) aj PC. 
 - Interaktívne príkazy (CIARA, POSUN…) sú async funkcie v `src/tools` používajúce `ToolContext` (`getPoint`, `getDistance`; od M2 `getSelection`). Voľby sa vracajú ako výsledok `{ type: "option" }`.
 - Renderer len číta model; nikdy ho nemení.
 - React iba pre panely. Pohyb kurzora, gestá a kreslenie canvasu idú mimo React stavu.
+- **Vstup iba cez `src/input/`.** Len `src/input/dom.ts` počúva pointer/wheel/keyboard udalosti; mapovanie gest na akcie je výhradne v tabuľke `src/input/mapping.ts`. Zvyšok aplikácie konzumuje len `InputAction`. Vynucuje `src/architecture.test.ts`.
 
 ## Konvencie geometrie
 - Jednotky **mm**, `number` (double). Os Y hore; preklápanie len v kamere.
@@ -33,7 +34,7 @@ Webová 2D CAD aplikácia v štýle AutoCAD-u pre mobil (Android, dotyk) aj PC. 
 ## Kvalita
 - TypeScript `strict`, žiadne `any` (výnimka len s komentárom prečo), žiadne `// @ts-ignore`.
 - Žiadne nové závislosti bez zdôvodnenia v PLAN.md.
-- Dotykové ciele ≥ 44 px; clona snapu v obrazovkových px (myš 10, dotyk 24).
+- Dotykové ciele ≥ 44 px; clona snapu v obrazovkových px (myš 10, pero 12, dotyk 24 – `APERTURE_PX` v `src/input/mapping.ts`).
 - Farby vrstiev len z palety ACI (kompatibilita s DXF R12).
 - DXF export musí zostať ASCII R12 (AC1009): POLYLINE/VERTEX/SEQEND (nie LWPOLYLINE), DIMENSION s anonymným blokom.
 

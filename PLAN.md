@@ -307,6 +307,39 @@ Odhad rozsahu: M1 najväčší (infraštruktúra), M2 geometricky najnáročnej�
 
 ---
 
+## 8a. Mapovanie ovládania (PROVIZÓRNE) a otvorené úlohy
+
+**Stav testu pera (2026-12-20, čiastočný – jedna snímka z /pen-test na S26 Ultra):** dotyk perom prichádza ako `pointerType: "pen"` ✓, prst ✓, dva prsty ✓. Hover pera a bočné tlačidlo **zatiaľ neboli zachytené** (Air view je zapnutý); príčina nie je známa. Úplné výsledky dodá používateľ neskôr.
+
+Spracovanie vstupu je samostatný modul `src/input/`:
+- `mapping.ts` – **jediná konfiguračná tabuľka** gesto → akcia (`POINTER_MAPPING` pre režimy `pen` a `finger`, `KEY_MAPPING`, konštanty: posun kríža, tolerancia ťuku, clona snapu),
+- `gestures.ts` – čisté rozpoznávanie gest (testované bez prehliadača), `keys.ts` – čisté mapovanie kláves,
+- `dom.ts` – jediné miesto, ktoré počúva pointer/wheel/keyboard udalosti DOM,
+- zvyšok aplikácie dostáva iba `InputAction` (`aim`, `pick`, `leave`, `pan`, `zoom`, `zoomExtents`, `command`, `typeChar`); vynucuje test architektúry.
+
+| Gesto | Režim „Aktívne pero“ (predvolený) | Režim „Prst / pasívne pero“ (záloha v ⚙) |
+|---|---|---|
+| Hover pera | kurzor + náhľad osnapu (ak zariadenie hover posiela) | rovnako |
+| Pero dotyk / ťahanie | kurzor + náhľad osnapu (funguje aj bez hoveru) | rovnako |
+| Pero zdvihnutie | **zadanie bodu** | rovnako |
+| Bočné tlačidlo pera | **ignorované** | ignorované |
+| 1 prst ťuk | nič | zadanie bodu |
+| 1 prst ťahanie | **posun (pan)** | kríž 60 px nad prstom, zdvihnutie = bod |
+| 2 prsty | **zoom + posun** | zoom + posun |
+| Dlaň / prst počas dotyku perom | ignorované (odmietnutie dlane) | ignorované |
+| Myš | pohyb = kurzor, ľavé = bod, stredné ťahanie = pan, 2× stredné = zoom rozsah, koliesko = zoom | rovnako |
+| Klávesnica | F8 ORTO, F3 UCHOP, Ctrl+Z/Ctrl+Y, Enter/medzerník, Esc, písanie → príkazový riadok | rovnako |
+
+- Tlak pera sa ignoruje, `pressure > 0` / primárne tlačidlo = „dotyk“.
+- Enter, Esc a kontextové menu (⋯) sú **vždy na obrazovke**; bočné tlačidlo pera sa nepoužíva.
+- Clona snapu: myš 10 px, pero 12 px, prst 24 px.
+- Náhľad osnapu sa počíta raz za snímku pre poslednú polohu kurzora (bez oneskorenia, bez zbytočnej práce pri vysokej frekvencii hoveru).
+
+**Otvorené úlohy**
+- [ ] **Doladiť mapovanie podľa /pen-test** – po dodaní úplných výsledkov (hover: či prichádza a s akým `pointerType`/frekvenciou; bočné tlačidlo: hodnoty `button`/`buttons`, Air Command; správanie dlane). Zmeny len v `src/input/mapping.ts` (prípadne `gestures.ts`).
+
+---
+
 ## 9. Neskôr – návrh (teraz sa NEIMPLEMENTUJE)
 
 ### 9.1 3D: extrúzia cez replicad (OpenCascade)
