@@ -12,6 +12,8 @@ export const OPT_RADIUS: PromptOption = { key: 'radius', label: sk.options.radiu
 export const OPT_POLYLINE: PromptOption = { key: 'polyline', label: sk.options.polyline, shortcut: 'P' };
 export const OPT_YES: PromptOption = { key: 'yes', label: sk.options.yes, aliases: ['Y'] };
 export const OPT_NO: PromptOption = { key: 'no', label: sk.options.no };
+export const OPT_HORIZONTAL: PromptOption = { key: 'horizontal', label: sk.options.horizontal, shortcut: 'H' };
+export const OPT_VERTICAL: PromptOption = { key: 'vertical', label: sk.options.vertical, shortcut: 'V' };
 
 /** Shortcut of an option: explicit, else its first letter (must be unique within one prompt). */
 export const optionShortcut = (o: PromptOption): string => o.shortcut ?? o.label.charAt(0);

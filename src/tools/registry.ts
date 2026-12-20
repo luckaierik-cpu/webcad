@@ -1,5 +1,6 @@
 import { normalizeName } from '../util/text';
 import { arcTool, circleTool, lineTool, plineTool, rectTool } from './draw';
+import { dimAlignedTool, dimDiameterTool, dimLinearTool, dimRadiusTool } from './dimension';
 import type { ToolDef } from './types';
 import {
   copyTool,
@@ -30,10 +31,24 @@ export const TOOLS: readonly ToolDef[] = [
   trimTool,
   extendTool,
   filletTool,
+  dimLinearTool,
+  dimAlignedTool,
+  dimRadiusTool,
+  dimDiameterTool,
 ];
 
 /** Instant (non-interactive) commands handled by the application controller. */
-export type InstantCommand = 'undo' | 'redo' | 'ortho' | 'osnap' | 'layers';
+export type InstantCommand =
+  | 'undo'
+  | 'redo'
+  | 'ortho'
+  | 'osnap'
+  | 'layers'
+  | 'newDrawing'
+  | 'open'
+  | 'save'
+  | 'dxfExport'
+  | 'dxfImport';
 
 export const INSTANT_COMMANDS: Readonly<Record<InstantCommand, readonly string[]>> = {
   undo: ['SPAT', 'UNDO', 'U'],
@@ -41,6 +56,11 @@ export const INSTANT_COMMANDS: Readonly<Record<InstantCommand, readonly string[]
   ortho: ['ORTO', 'ORTHO'],
   osnap: ['UCHOP', 'OSNAP', 'OS'],
   layers: ['VRSTVA', 'LAYER', 'LA'],
+  newDrawing: ['NOVY', 'NEW'],
+  open: ['OTVOR', 'OPEN'],
+  save: ['ULOZ', 'SAVE'],
+  dxfExport: ['DXFEXPORT', 'DXFOUT'],
+  dxfImport: ['DXFIMPORT', 'DXFIN'],
 };
 
 export type CommandLookup = { kind: 'tool'; tool: ToolDef } | { kind: 'instant'; command: InstantCommand } | null;

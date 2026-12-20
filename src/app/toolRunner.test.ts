@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { arcEndPoint, arcMidPoint, arcStartPoint } from '../geometry/arc';
+import { dimensionText } from '../geometry/dimension';
 import { vec } from '../geometry/vec';
 import { UndoStack } from '../commands/undoStack';
 import { CadDocument } from '../model/document';
@@ -412,3 +413,86 @@ describe('modify tools (scripted)', () => {
     expect(t.instants).toEqual(['layers']);
   });
 });
+
+describe('dimension tools (scripted)', () => {
+  const dims = (t: ReturnType<typeof setup>) => t.entities().filter((e) => e.kind === 'dimension');
+
+  it('KOTALIN: horizontal or vertical from the location; H/V force the direction', async () => {
+    const t = setup();
+    await t.type('KOTALIN', '0,0', '100,50', '50,-10');
+    await t.type('DLI', '0,0', '100,50', '110,25');
+    await t.type('DLI', '0,0', '100,50', 'V', '50,-10');
+    expect(dims(t).map((d) => (d.kind === 'dimension' ? dimensionText(d) : ''))).toEqual(['100', '50', '50']);
+    expect(dims(t)[0]).toMatchObject({ dimType: 'linear', rotation: 0, loc: { x: 50, y: -10 } });
+    expect(t.messages).toContain('Kóta: 100');
+  });
+
+  it('KOTALIN refuses a zero measurement and keeps asking for the location', async () => {
+    const t = setup();
+    await t.type('DLI', '0,0', '0,10', 'H', '5,-5');
+    expect(dims(t)).toHaveLength(0);
+    expect(t.messages.at(-1)).toMatch(/hodnota je 0/);
+    await t.type('V', '5,5');
+    expect(dims(t)).toHaveLength(1);
+  });
+
+  it('KOTAZAR measures the true distance with a decimal comma', async () => {
+    const t = setup();
+    await t.type('DAL', '0,0', '7.5,10', '-5,5');
+    const d = dims(t)[0]!;
+    expect(d.kind === 'dimension' && dimensionText(d)).toBe('12,5');
+  });
+
+  it('KOTAPOL on a circle and KOTAPRIEM on an arc', async () => {
+    const t = setup();
+    await t.type('KRUZNICA', '0,0', '5');
+    const c = t.entities()[0]!;
+    await t.type('DRA');
+    await t.pickEntity(c.id, 5, 0);
+    await t.type('10,0');
+    await t.type('OBLUK', '10,0', '0,10', '-10,0');
+    const a = t.entities().find((e) => e.kind === 'arc')!;
+    await t.type('DDI');
+    await t.pickEntity(a.id, 0, 10);
+    await t.type('0,20');
+    expect(dims(t).map((d) => (d.kind === 'dimension' ? dimensionText(d) : ''))).toEqual(['R5', 'Ø20']);
+  });
+
+  it('acceptance: rectangle @100,50, fillet R5, dimension R5 on a polyline arc and the sides', async () => {
+    const t = setup();
+    await t.type('OBDLZNIK', '0,0', '@100,50');
+    const [r] = t.entities();
+    await t.type('ZAOBLI', 'R', '5', 'P');
+    await t.pickEntity(r!.id, 50, 0);
+    await t.type('DLI', '0,0', '100,0', '50,-10');
+    await t.type('DLI', '100,0', '100,50', '110,25');
+    await t.type('KOTAPOL');
+    // Bottom-right fillet arc: center (95,5), R5.
+    await t.pickEntity(r!.id, 95 + 5 * Math.SQRT1_2, 5 - 5 * Math.SQRT1_2);
+    await t.type('105,-5');
+    expect(dims(t).map((d) => (d.kind === 'dimension' ? dimensionText(d) : ''))).toEqual(['100', '50', 'R5']);
+    // A straight segment is not a radius.
+    await t.type('KOTAPOL');
+    await t.pickEntity(r!.id, 50, 0);
+    expect(t.messages.at(-1)).toMatch(/nie je oblúk/);
+  });
+
+  it('dimensions cannot be trimmed or used as cutting edges', async () => {
+    const t = setup();
+    await t.type('DLI', '0,0', '100,0', '50,-10');
+    await t.type('CIARA', '50,-20', '50,0', '');
+    const line = t.entities().find((e) => e.kind === 'line')!;
+    await t.type('ORIEZNI');
+    await t.pickEntity(line.id, 50, -15);
+    // The dimension line at y = -10 is not a cutting edge: the line is erased as uncut (quick trim).
+    expect(t.entities().find((e) => e.kind === 'line')).toBeUndefined();
+    expect(dims(t)).toHaveLength(1);
+  });
+
+  it('file commands are instant commands', async () => {
+    const t = setup();
+    await t.type('ULOZ', 'OTVOR', 'NOVY', 'DXFOUT', 'DXFIN');
+    expect(t.instants).toEqual(['save', 'open', 'newDrawing', 'dxfExport', 'dxfImport']);
+  });
+});
+
