@@ -4,7 +4,9 @@ import { UndoStack } from '../commands/undoStack';
 import { CadDocument } from '../model/document';
 import type { Entity } from '../model/entities';
 import { sk } from '../i18n/sk';
-import { PointerInput, type PointerKind } from '../input/pointer';
+import type { InputAction, InputMode, KeyCommand, PointerSource } from '../input/actions';
+import { DomInput } from '../input/dom';
+import { APERTURE_PX } from '../input/mapping';
 import { CanvasRenderer, type CursorState } from '../render/canvasRenderer';
 import { fitBBox, panBy, screenToWorld, zoomAt, type Camera, type Viewport } from '../render/camera';
 import { applyOrtho } from '../snap/ortho';
@@ -14,9 +16,22 @@ import type { PromptOption, ToolDef } from '../tools/types';
 import { Store } from './store';
 import { ToolRunner } from './toolRunner';
 
-/** Snap aperture in CSS px (see CLAUDE.md). */
-const APERTURE_PX: Record<PointerKind, number> = { mouse: 10, touch: 24 };
 const HISTORY_LIMIT = 100;
+const SETTINGS_KEY = 'webcad.settings.v1';
+
+interface Settings {
+  readonly inputMode: InputMode;
+}
+
+function loadSettings(): Settings {
+  try {
+    const raw = localStorage.getItem(SETTINGS_KEY);
+    const parsed = raw ? (JSON.parse(raw) as Partial<Settings>) : {};
+    return { inputMode: parsed.inputMode === 'finger' ? 'finger' : 'pen' };
+  } catch {
+    return { inputMode: 'pen' };
+  }
+}
 
 export interface UiState {
   readonly prompt: string;
@@ -32,6 +47,9 @@ export interface UiState {
   readonly canRedo: boolean;
   readonly keypadVisible: boolean;
   readonly systemKeyboard: boolean;
+  readonly inputMode: InputMode;
+  /** Label of the last started tool (for "repeat" in the context menu). */
+  readonly lastToolLabel: string | null;
 }
 
 /** Wires document, undo stack, tool runner, snapping, camera and renderer together. */
@@ -45,11 +63,12 @@ export class AppController {
   private viewport: Viewport = { width: 1, height: 1 };
   private dpr = 1;
   private renderer: CanvasRenderer | null = null;
-  private pointer: PointerInput | null = null;
+  private input: DomInput | null = null;
+  private commandLine: () => HTMLInputElement | null = () => null;
   private resizeObserver: ResizeObserver | null = null;
   private frameRequested = false;
   private cursor: CursorState | null = null;
-  private cursorKind: PointerKind = 'mouse';
+  private cursorSource: PointerSource = 'mouse';
   private snap: SnapResult | null = null;
   private effective: Vec2 | null = null;
 
@@ -68,6 +87,8 @@ export class AppController {
       canRedo: false,
       keypadVisible: isTouch,
       systemKeyboard: false,
+      inputMode: loadSettings().inputMode,
+      lastToolLabel: null,
     });
     this.runner = new ToolRunner({
       doc: this.doc,
@@ -84,19 +105,13 @@ export class AppController {
   }
 
   // ---- lifecycle ----
-  attach(canvas: HTMLCanvasElement): void {
+  attach(canvas: HTMLCanvasElement, commandLine: () => HTMLInputElement | null): void {
     this.renderer = new CanvasRenderer(canvas);
-    this.pointer = new PointerInput(canvas, {
-      hover: (s, kind, finger) => this.hover(s, kind, finger),
-      pick: (s, kind) => this.pick(s, kind),
-      leave: () => {
-        this.cursor = null;
-        this.updateEffective();
-        this.requestRender();
-      },
-      pan: (dx, dy) => this.setCamera(panBy(this.camera, dx, dy)),
-      zoom: (s, f) => this.setCamera(zoomAt(this.camera, this.viewport, s, f)),
-      zoomExtents: () => this.zoomExtents(),
+    this.commandLine = commandLine;
+    this.input = new DomInput(canvas, {
+      mode: () => this.store.get().inputMode,
+      onAction: (a) => this.handleInput(a),
+      commandLine,
     });
     const measure = () => {
       const r = canvas.getBoundingClientRect();
@@ -111,14 +126,74 @@ export class AppController {
   }
 
   detach(): void {
-    this.pointer?.dispose();
+    this.input?.dispose();
     this.resizeObserver?.disconnect();
     this.renderer = null;
+  }
+
+  /** Single entry point for all pointer and keyboard input (actions from src/input). */
+  handleInput(a: InputAction): void {
+    switch (a.type) {
+      case 'aim':
+        this.cursorSource = a.source;
+        this.cursor = { screen: a.screen, finger: a.finger, touch: a.source === 'touch' };
+        return this.requestRender();
+      case 'pick':
+        return this.pick(a.screen, a.source);
+      case 'leave':
+        this.cursor = null;
+        return this.requestRender();
+      case 'pan':
+        return this.setCamera(panBy(this.camera, a.dx, a.dy));
+      case 'zoom':
+        return this.setCamera(zoomAt(this.camera, this.viewport, a.screen, a.factor));
+      case 'zoomExtents':
+        return this.zoomExtents();
+      case 'command':
+        return this.keyCommand(a.command);
+      case 'typeChar':
+        return this.setCommandText(this.store.get().commandText + a.char);
+    }
+  }
+
+  private keyCommand(c: KeyCommand): void {
+    switch (c) {
+      case 'undo':
+        return this.undo();
+      case 'redo':
+        return this.redo();
+      case 'toggleOrtho':
+        return this.toggleOrtho();
+      case 'toggleSnap':
+        return this.toggleSnap();
+      case 'escape':
+        return this.escape();
+      case 'enter':
+        return this.submitCommandLine();
+    }
   }
 
   // ---- commands from UI ----
   startTool(tool: ToolDef): void {
     this.runner.start(tool);
+  }
+
+  /** Repeats the last tool (Enter on an empty command line does the same). */
+  repeatLastTool(): void {
+    if (!this.runner.activeTool) this.runner.submitText('');
+  }
+
+  setInputMode(inputMode: InputMode): void {
+    this.store.set({ inputMode });
+    try {
+      localStorage.setItem(SETTINGS_KEY, JSON.stringify({ inputMode } satisfies Settings));
+    } catch {
+      // Storage unavailable (private mode): the setting lasts for this session only.
+    }
+  }
+
+  focusCommandLine(): void {
+    this.commandLine()?.focus({ preventScroll: true });
   }
 
   submitCommandLine(): void {
@@ -210,6 +285,8 @@ export class AppController {
       camera: this.camera,
       viewport: this.viewport,
       activeTool: this.runner.activeTool?.id ?? null,
+      inputMode: this.store.get().inputMode,
+      snap: this.snap,
     };
   }
 
@@ -224,28 +301,20 @@ export class AppController {
       prompt: this.runner.promptText,
       options: this.runner.options,
       activeToolId: this.runner.activeTool?.id ?? null,
+      lastToolLabel: this.runner.lastToolLabel,
     });
-    this.updateEffective();
     this.requestRender();
   }
 
   private setCamera(c: Camera): void {
     this.camera = c;
-    this.updateEffective();
     this.requestRender();
   }
 
-  private hover(screen: Vec2, kind: PointerKind, finger: Vec2 | null): void {
-    this.cursorKind = kind;
-    this.cursor = { screen, finger, touch: kind === 'touch' };
-    this.updateEffective();
-    this.requestRender();
-  }
-
-  private pick(screen: Vec2, kind: PointerKind): void {
-    this.cursorKind = kind;
-    const { point } = this.resolvePoint(screen, kind);
-    if (kind === 'touch') {
+  private pick(screen: Vec2, source: PointerSource): void {
+    this.cursorSource = source;
+    const { point } = this.resolvePoint(screen, source);
+    if (source === 'touch') {
       // Hide the touch cursor after the point is confirmed.
       this.cursor = null;
       this.snap = null;
@@ -255,13 +324,13 @@ export class AppController {
   }
 
   /** Applies object snap (priority) and ortho to a screen position. */
-  private resolvePoint(screen: Vec2, kind: PointerKind): { point: Vec2; snap: SnapResult | null } {
+  private resolvePoint(screen: Vec2, source: PointerSource): { point: Vec2; snap: SnapResult | null } {
     const raw = screenToWorld(this.camera, this.viewport, screen);
     const st = this.store.get();
     const base = this.runner.base;
     const snap =
       st.snapEnabled && this.runner.wantsPoint
-        ? findSnap(this.snappableShapes(), raw, APERTURE_PX[kind] / this.camera.scale, st.snapModes, base)
+        ? findSnap(this.snappableShapes(), raw, APERTURE_PX[source] / this.camera.scale, st.snapModes, base)
         : null;
     if (snap) return { point: snap.point, snap };
     if (st.ortho && base) return { point: applyOrtho(base, raw), snap: null };
@@ -282,8 +351,7 @@ export class AppController {
       this.runner.cursor = null;
       return;
     }
-    // Store (React) is updated once per animation frame in requestRender, not per pointer event.
-    const r = this.resolvePoint(this.cursor.screen, this.cursorKind);
+    const r = this.resolvePoint(this.cursor.screen, this.cursorSource);
     this.effective = r.point;
     this.snap = r.snap;
     this.runner.cursor = r.point;
@@ -294,6 +362,9 @@ export class AppController {
     this.frameRequested = true;
     requestAnimationFrame(() => {
       this.frameRequested = false;
+      // Snap is evaluated once per frame for the latest cursor position: at high pen hover rates this
+      // avoids redundant work while the marker is still drawn in the same frame (no added latency).
+      this.updateEffective();
       this.store.set({ cursorWorld: this.effective });
       this.renderer?.draw({
         doc: this.doc,

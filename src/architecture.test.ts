@@ -22,6 +22,12 @@ const ALLOWED: Record<string, readonly string[]> = {
   ui: ['util', 'geometry', 'model', 'commands', 'tools', 'snap', 'input', 'render', 'i18n', 'app'],
 };
 const PURE_LAYERS = ['util', 'geometry', 'model', 'commands', 'tools', 'snap'];
+/** Only src/input may read raw pointer / keyboard / wheel events; everyone else consumes InputActions. */
+const RAW_INPUT = [
+  /addEventListener\(\s*['"`](pointer|key|wheel|mouse|touch|contextmenu)/,
+  /\b(PointerEvent|KeyboardEvent|WheelEvent|TouchEvent|MouseEvent)\b/,
+  /\bon(Pointer|Key|Mouse|Touch|Wheel)\w*\s*=/,
+];
 const FORBIDDEN_IN_PURE = [/^react/, /^react-dom/, /\bdocument\./, /\bwindow\./, /HTMLCanvasElement/, /CanvasRenderingContext2D/];
 
 function walk(dir: string): string[] {
@@ -50,6 +56,10 @@ describe('architecture', () => {
         } else if (PURE_LAYERS.includes(layer)) {
           expect(spec, `${rel} imports external ${spec}`).not.toMatch(/^react/);
         }
+      }
+      if (layer !== 'input') {
+        const body = code.replace(/\/\/.*$|\/\*[\s\S]*?\*\//gm, '');
+        for (const re of RAW_INPUT) expect(body, `${rel} reads raw input events (${re}); use src/input actions`).not.toMatch(re);
       }
       if (PURE_LAYERS.includes(layer)) {
         const body = code.replace(/\/\/.*$|\/\*[\s\S]*?\*\//gm, '');

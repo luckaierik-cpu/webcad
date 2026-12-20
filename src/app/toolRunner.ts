@@ -103,6 +103,9 @@ export class ToolRunner implements ToolContext {
   get activeTool(): ToolDef | null {
     return this.active;
   }
+  get lastToolLabel(): string | null {
+    return this.lastTool?.label ?? null;
+  }
   get lastPoint(): Vec2 | null {
     return this.lastPointValue;
   }
