@@ -51,6 +51,9 @@ export function ContextMenu() {
           <button className="menu-item" role="menuitem" onClick={run(() => c.zoomExtents())}>
             {sk.menu.zoomExtents}
           </button>
+          <button className="menu-item" role="menuitem" onClick={run(() => c.openSample())} data-menu="open-sample">
+            {sk.menu.openSample}
+          </button>
         </div>
       )}
     </span>

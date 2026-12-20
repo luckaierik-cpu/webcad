@@ -77,6 +77,7 @@ export const sk = {
     undo: 'Vrátiť poslednú zmenu',
     redo: 'Zopakovať vrátenú zmenu',
     zoomExtents: 'Zoom rozsah',
+    openSample: 'Otvoriť ukážku',
     options: 'Voľby príkazu',
     drawing: 'Výkres',
   },
@@ -223,6 +224,7 @@ export const sk = {
     autosaveQuota: 'Automatické ukladanie zlyhalo: úložisko prehliadača je plné (~5 MB). Uložte projekt do súboru!',
     autosaveUnavailable: 'Automatické ukladanie nie je dostupné (úložisko prehliadača je vypnuté). Ukladajte do súboru.',
     restored: 'Obnovený neuložený výkres.',
+    sampleOpened: 'Otvorená ukážka: dielec 200 × 100 (krok Späť vráti predchádzajúci výkres).',
   },
   files: {
     restoreQuestion: 'Obnoviť neuložený výkres?',
@@ -230,6 +232,7 @@ export const sk = {
     restore: 'Obnoviť',
     discard: 'Zahodiť',
     defaultName: 'vykres',
+    sampleName: 'ukazkovy-dielec',
   },
   layers: {
     title: 'Vrstvy',
