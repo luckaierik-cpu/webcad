@@ -1,0 +1,44 @@
+# CLAUDE.md – pravidlá projektu WebCAD
+
+Webová 2D CAD aplikácia v štýle AutoCAD-u pre mobil (Android, dotyk) aj PC. Detailný návrh: `PLAN.md`.
+
+## Jazyk
+- **UI výhradne po slovensky** (s diakritikou). Všetky texty UI sú v `src/i18n/sk.ts` – žiadne reťazce UI natvrdo v komponentoch či nástrojoch.
+- **Kód, identifikátory, komentáre, commit správy: anglicky.**
+- Dokumenty pre používateľa (PLAN.md, návody, odpovede): slovensky.
+
+## Príkazy
+- `npm run dev` – vývojový server
+- `npm run build` – typecheck (`tsc --noEmit`) + produkčný build; musí prejsť bez chýb aj varovaní TS
+- `npm test` – Vitest (unit)
+- `npm run test:e2e` – Playwright (desktop + mobilná emulácia); spúšťať pred každým commitom milníka
+- Playwright spúšťať s `--trace off` (trace len pri ladení zlyhaného testu)
+
+## Architektúra (nemeniť bez súhlasu)
+- Vrstvy a smer závislostí: `util` (bez závislostí) → `geometry` → `model` → `commands` → `tools`/`snap` → `render`/`input`/`ui`/`app`.
+- `src/geometry` a `src/model` **nesmú** importovať DOM, Canvas, React ani nič z vyšších vrstiev. Vynucuje `src/architecture.test.ts`.
+- Geometria = **čisté funkcie** (bez vedľajších efektov, bez mutácie vstupov). Každá nová verejná funkcia v `geometry/` má unit test vrátane hraničných prípadov (rovnobežnosť, dotyk, nulová dĺžka, uhol cez 0/2π).
+- Entity sú **immutable**. Dokument sa mení **iba** cez `DocCommand` vykonaný cez `UndoStack` – nikdy priamo z UI/nástroja.
+- Interaktívne príkazy (CIARA, POSUN…) sú async funkcie v `src/tools` používajúce `ToolContext` (`getPoint`, `getDistance`; od M2 `getSelection`). Voľby sa vracajú ako výsledok `{ type: "option" }`.
+- Renderer len číta model; nikdy ho nemení.
+- React iba pre panely. Pohyb kurzora, gestá a kreslenie canvasu idú mimo React stavu.
+
+## Konvencie geometrie
+- Jednotky **mm**, `number` (double). Os Y hore; preklápanie len v kamere.
+- Uhly interne **radiány**, v UI a DXF **stupne**, kladné proti smeru hodín od +X.
+- `Arc` je vždy CCW (`start` → `end`). Oblúkové segmenty polyline cez `bulge = tan(θ/4)`.
+- Tolerancie iba z `src/geometry/tolerance.ts` – žiadne magické `1e-6` v kóde.
+- Vstup v príkazovom riadku: desatinná **bodka**, čiarka oddeľuje súradnice.
+
+## Kvalita
+- TypeScript `strict`, žiadne `any` (výnimka len s komentárom prečo), žiadne `// @ts-ignore`.
+- Žiadne nové závislosti bez zdôvodnenia v PLAN.md.
+- Dotykové ciele ≥ 44 px; clona snapu v obrazovkových px (myš 10, dotyk 24).
+- Farby vrstiev len z palety ACI (kompatibilita s DXF R12).
+- DXF export musí zostať ASCII R12 (AC1009): POLYLINE/VERTEX/SEQEND (nie LWPOLYLINE), DIMENSION s anonymným blokom.
+
+## Postup práce
+- Pracuje sa **po jednom milníku** (M1 → M2 → M3). Po milníku: build + unit + e2e testy zelené → commit → správa používateľovi s návodom na test na mobile.
+- **Nevymýšľať požiadavky.** Čo nie je v PLAN.md, sa nepridáva; pri nejasnosti sa opýtať. Prípadné nápady len navrhnúť.
+- Chyby a odchýlky od plánu hlásiť otvorene (čo, prečo, aký je dopad).
+- Commity: malé, anglické správy v tvare `area: what changed` (napr. `geometry: add arc-arc intersection`).

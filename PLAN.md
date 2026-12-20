@@ -1,0 +1,322 @@
+# PLAN – webová 2D CAD aplikácia (pracovný názov „WebCAD“)
+
+Stav: **schválené 2026-12-20**. Implementácia prebieha po milníkoch.
+
+---
+
+## 1. Ciele a rozsah
+
+| Milník | Obsah | Kritérium hotovosti |
+|---|---|---|
+| M1 – základ | nekonečná plocha, zoom/pan (myš + dotyk), mriežka, príkazový riadok SK/EN, súradnice abs/rel/polár, ÚSEČKA, LOMENÁ, OBDĹŽNIK, KRUŽNICA, OBLÚK, osnap (koncový bod, stred úsečky, stred kružnice, priesečník, kolmica), ORTO, undo/redo, PWA | build + testy zelené |
+| M2 – úpravy | výber (klik, okno, prekríženie), ZMAZAT, POSUN, KOPIA, OTOC, ZRKADLI, ODSAD, ORIEZNI, PREDLZ, ZAOBLI, vrstvy (farba, viditeľnosť, zámok) | build + testy zelené |
+| M3 – kóty a súbory | kóty lineárna/zarovnaná/polomer/priemer, JSON uložiť/otvoriť, autosave do localStorage, DXF R12 export/import | scenár z „Hotovo znamená“ prejde |
+
+Mimo rozsahu (len návrh, kap. 9): 3D extrúzia (replicad), STL/STEP, CAM/G-kód.
+
+Výslovne **nepridávam** (nebolo požadované): prichytenie na mriežku (SNAP/F9), typy čiar, hrúbky čiar, text ako samostatná entita, bloky, šrafy, tlač. Ak ich chceš, povedz.
+
+---
+
+## 2. Kľúčové rozhodnutia
+
+### 2.1 Vykresľovanie: **Canvas 2D** (nie Three.js)
+
+Dôvody:
+1. **Hrúbka čiar** – WebGL (a teda Three.js `LineBasicMaterial`) kreslí čiary na väčšine platforiem vždy 1 px; hrubšie čiary (výber, zvýraznenie, kóty) vyžadujú `Line2`/vlastné shadery. Canvas 2D má `lineWidth` natívne.
+2. **Text** – kóty potrebujú text; v Canvas 2D je to `fillText`, v Three.js treba SDF fonty alebo textúry.
+3. **Presnosť** – transformáciu svet→obrazovka počítam sám v JS (double). Do Canvasu idú už malé obrazovkové súradnice, takže ani pri súradniciach 10⁶ mm nevzniká chvenie, ktoré pri WebGL spôsobuje float32 v GPU.
+4. **Jednoduchosť a veľkosť** – žiadna závislosť, menší bundle, rýchlejší štart PWA na mobile.
+5. **Výkon** – pre desiatky tisíc entít postačuje (prekresľuje sa len pri zmene, „dirty flag“ + `requestAnimationFrame`, orezanie podľa bounding boxu).
+
+Cena / riziko: pri veľmi veľkých výkresoch (≫ 50 000 entít) bude Canvas 2D pomalší než WebGL. Riešenie, ak nastane: priestorový index + cache vrstiev do offscreen canvasu. Renderer je za rozhraním `Renderer`, takže výmena je lokálna.
+3D (neskôr) dostane **samostatný** Three.js pohľad, nie výmenu 2D renderera.
+
+### 2.2 UI: React 19 len na panely
+
+- Canvas, gestá a nástroje žijú **mimo Reactu** (žiadny re-render pri pohybe myši).
+- React kreslí: príkazový riadok + história, panel nástrojov, stavový riadok (súradnice, ORTO, OSNAP), panel vrstiev, mobilnú klávesnicu.
+- Stav pre React cez vlastný malý observable store + `useSyncExternalStore` → **žiadny Redux/Zustand**.
+
+### 2.3 Knižnice
+
+| Knižnica | Účel | Prečo |
+|---|---|---|
+| vite 8, typescript (strict) | build | požiadavka |
+| react, react-dom, @vitejs/plugin-react | panely | povolené, malý rozsah použitia |
+| vite-plugin-pwa (Workbox) | manifest + service worker | štandardné, generuje precache zoznam z buildu; ručný SW by sa ľahko rozišiel s hashovanými súbormi |
+| vitest | unit testy geometrie, parsera, príkazov, DXF | požiadavka, zdieľa Vite konfiguráciu |
+| @playwright/test **1.63.x** | E2E | požiadavka; verzia zladená s predinštalovaným Chromiom v prostredí |
+
+**Vlastný kód** (zámerne bez knižníc): geometria, DXF writer/reader (R12 je jednoduchý formát dvojíc „kód/hodnota“; existujúce JS knižnice väčšinou píšu R2000+ a nemám nad výstupom kontrolu), parser príkazového riadku.
+
+Verzie overím pri inštalácii (TypeScript 7 / Vite 8 sú nové – ak `vite-plugin-pwa` nebude kompatibilný, použijem poslednú kompatibilnú kombináciu a napíšem to).
+
+---
+
+## 3. Architektúra
+
+```
+          ┌──────────── UI (React panely) ─────────────┐
+          │ CommandLine  Toolbar  StatusBar  Layers  Keypad
+          └───────▲───────────────────────────┬────────┘
+                  │ store (observable)        │ text príkazu / súradnice
+┌─────────────────┴───────────┐     ┌─────────▼──────────┐
+│ Render (Canvas2D)           │     │ Input              │
+│  camera, grid, entities,    │◄────│  pointer/touch/    │
+│  overlays (preview, snap)   │     │  wheel, parser     │
+└─────────────▲───────────────┘     └─────────┬──────────┘
+              │ číta                           │ udalosti (bod, text, Esc, Enter)
+┌─────────────┴───────────────┐     ┌─────────▼──────────┐
+│ Model: Document             │◄────│ Tools (interaktívne│
+│  entities, layers           │ exe │  príkazy CIARA…)   │
+│  UndoStack + DocCommands    │     │  + Snap engine     │
+└─────────────▲───────────────┘     └─────────┬──────────┘
+              │                                │ volá
+              └──────── Geometry (čisté funkcie, bez stavu) ◄┘
+```
+
+Pravidlo závislostí (vynútené testom, ktorý kontroluje importy):
+`geometry` → nič; `model` → `geometry`; `commands` → `model`, `geometry`; `tools`/`snap` → `commands`, `model`, `geometry`; `render`, `input`, `ui` → čokoľvek nad nimi. **`geometry` ani `model` nesmú importovať DOM, Canvas, React.**
+
+### 3.1 Geometrický model (`src/geometry`, `src/model`)
+
+- Súradnice v **mm**, typ `number` (IEEE-754 double). Os Y smeruje **hore** (CAD konvencia), preklopenie rieši iba kamera.
+- Uhly interne v **radiánoch**, v UI a DXF v stupňoch (proti smeru hodín od +X).
+- Entity sú **nemenné (immutable)** dátové objekty s `id`, `layerId`:
+  - `Line {p1, p2}`
+  - `Circle {center, r}`
+  - `Arc {center, r, start, end}` – vždy CCW (ako DXF)
+  - `Polyline {vertices: {x, y, bulge}[], closed}` – oblúkové segmenty cez bulge = tan(θ/4) (ako DXF); **obdĺžnik = uzavretá polyline** (ako v AutoCADe), čo umožní ZAOBLI všetky rohy naraz
+  - `Dimension` (M3) – `linear | aligned | radius | diameter`, definičné body + odsadenie; geometria kóty (čiary, šípky, text) sa **odvodzuje** čistou funkciou, neukladá sa
+- Čisté funkcie s unit testami: vektorová matematika, bbox, transformácie (posun, rotácia, zrkadlenie), vzdialenosť bod–entita, **priesečníky** (úsečka/úsečka, úsečka/kružnica, kružnica/kružnica, s oblúkmi a segmentmi polyline), **kolmica** (päta kolmice na úsečku/kružnicu/oblúk), **dotyčnica** (z bodu ku kružnici; spoločné dotyčnice dvoch kružníc – pre ZAOBLI), **offset**, **trim**, **extend**, **fillet**.
+- Tolerancie v jednom súbore `geometry/tolerance.ts`: `EPS_LEN = 1e-9 mm` (algebra), `EPS_POINT = 1e-6 mm` (zhoda bodov), `EPS_ANGLE = 1e-12 rad`. Testy pokrývajú aj hraničné prípady (rovnobežné, dotyk, nulová dĺžka).
+
+### 3.2 Command pattern a undo/redo (`src/commands`)
+
+Dve úrovne „príkazov“ – aby sa nemiešali pojmy:
+1. **Interaktívny nástroj (Tool)** – to, čo používateľ volá v príkazovom riadku (CIARA, POSUN…). Zbiera vstupy.
+2. **DocCommand** – atómová, vratná zmena dokumentu: `{ label, do(doc), undo(doc) }`. Jediná cesta, ako meniť dokument.
+
+Implementácie: `AddEntities`, `RemoveEntities`, `ReplaceEntities` (pred/po snímky – keďže entity sú immutable, je to lacné a robustné), `AddLayer`, `UpdateLayer`, `Composite` (napr. ORIEZNI = nahradenie 1 entity 2 novými).
+`UndoStack` s limitom (napr. 200 krokov). Lomená čiara: počas kreslenia funguje voľba „Späť“ (posledný bod), po ukončení je celá čiara 1 krok undo – ako v AutoCADe.
+
+### 3.3 Nástroje ako async funkcie (`src/tools`)
+
+Nástroj je `async function` s promptmi v štýle AutoCAD-u – číta sa ako scenár a dá sa testovať bez UI (podsunú sa vstupy):
+
+```ts
+async function lineTool(ctx: ToolContext) {
+  let p1 = await ctx.getPoint({ prompt: sk.line.first });
+  for (;;) {
+    const p2 = await ctx.getPoint({ prompt: sk.line.next, base: p1,
+      preview: (c) => [line(p1, c)], options: ['undo'] });
+    ctx.execute(new AddEntities([line(p1, p2)]));
+    p1 = p2;
+  }
+}
+```
+Esc → `ctx` vyhodí `CancelError`, Enter na prázdnom vstupe → ukončenie. Pri `getPoint` sa automaticky uplatní ORTO, osnap a „base“ pre relatívne súradnice.
+
+### 3.4 Príkazový riadok a vstup súradníc (`src/input/parse.ts`)
+
+- Absolútne `10,20`, relatívne `@10,5`, polárne `@50<30` (a absolútne polárne `50<30`).
+- **Desatinná bodka** (`12.5,3`) – čiarka je oddeľovač súradníc, rovnako ako v AutoCADe. (V kótach sa zobrazí desatinná čiarka podľa STN – viď otázky.)
+- Samotné číslo pri známom smere = „priame zadanie vzdialenosti“ v smere kurzora (napr. pri ORTO). Je to štandard AutoCAD-u; potrebné pre pohodlné kreslenie na mobile.
+- Aliasy: porovnávanie bez diakritiky a bez ohľadu na veľkosť písmen (`ČIARA` = `ciara` = `LINE` = `L`). Enter/medzerník na prázdnom riadku zopakuje posledný príkaz.
+- Voľby v hranatých zátvorkách (`[Späť/Zavrieť]`) sú klikateľné – na mobile kľúčové.
+
+Návrh aliasov (potvrď/uprav):
+
+| Funkcia | SK | EN | Skratka |
+|---|---|---|---|
+| Úsečka | CIARA | LINE | L |
+| Lomená čiara | LOMENA | PLINE | PL |
+| Obdĺžnik | OBDLZNIK | RECTANG | REC |
+| Kružnica | KRUZNICA | CIRCLE | C |
+| Oblúk | OBLUK | ARC | A |
+| Zmazať | ZMAZAT | ERASE | E |
+| Posun | POSUN | MOVE | M |
+| Kópia | KOPIA | COPY | CO |
+| Otočiť | OTOC | ROTATE | RO |
+| Zrkadliť | ZRKADLI | MIRROR | MI |
+| Odsadiť | ODSAD | OFFSET | O |
+| Orezať | ORIEZNI | TRIM | TR |
+| Predĺžiť | PREDLZ | EXTEND | EX |
+| Zaobliť | ZAOBLI | FILLET | F |
+| Kóta lineárna | KOTALIN | DIMLINEAR | DLI |
+| Kóta zarovnaná | KOTAZAR | DIMALIGNED | DAL |
+| Kóta polomer | KOTAPOL | DIMRADIUS | DRA |
+| Kóta priemer | KOTAPRIEM | DIMDIAMETER | DDI |
+| Vrstvy | VRSTVA | LAYER | LA |
+| Späť / Znovu | SPAT / ZNOVU | UNDO / REDO | U / Ctrl+Y |
+| Zoom | ZOOM (Rozsah, Okno) | ZOOM | Z |
+| Orto / Osnap | ORTO / UCHOP | ORTHO / OSNAP | F8 / F3 |
+| Súbory | ULOZ, OTVOR, DXFEXPORT, DXFIMPORT, NOVY | SAVE, OPEN, DXFOUT, DXFIN, NEW | – |
+
+Rozsah volieb kreslenia (minimálny, AutoCAD-kompatibilný): KRUŽNICA – stred + polomer / `P` priemer; OBLÚK – 3 body a voľba Začiatok‑Stred‑Koniec; OBDĹŽNIK – 2 rohy (`@100,50`); LOMENÁ – úsečkové segmenty, `Z`avrieť, `S`päť.
+
+### 3.5 Prichytávanie (`src/snap`)
+
+- Režimy: Koncový bod, Stred úsečky (aj stred segmentu polyline/oblúka), Stred kružnice/oblúka, Priesečník, Kolmica (voči bázovému bodu aktuálneho promptu).
+- Priorita pri zhode: koncový bod > priesečník > stred > kolmica > voľný bod; v rámci typu najbližší.
+- Clona (aperture) v **obrazovkových px**: myš 10 px, dotyk 24 px (prst je nepresný).
+- Značky v štýle AutoCAD-u (štvorec, trojuholník, kruh, krížik, symbol kolmice) + tooltip po slovensky.
+- ORTO: bod sa premietne na vodorovnú/zvislú os cez bázový bod; zadané súradnice ORTO neovplyvní (ako v AutoCADe).
+- Výkon: kandidáti sa hľadajú len v entitách, ktorých bbox pretína clonu; priesečníky len medzi týmito entitami.
+
+### 3.6 Kamera, zoom, pan, mriežka (`src/render`)
+
+- `Camera {cx, cy, scale}` (px/mm), `worldToScreen`/`screenToWorld` – čisté funkcie, testované.
+- Myš: koliesko = zoom okolo kurzora, stredné tlačidlo (ťahanie) = pan, dvojklik stredným = Zoom Rozsah.
+- Dotyk (Pointer Events): **dva prsty** = súčasne pinch-zoom okolo stredu prstov + pan; `touch-action: none` na canvase.
+- Mriežka adaptívna: krok 1‑2‑5 × 10ⁿ mm tak, aby bol ≥ ~12 px; každá 10. čiara výraznejšia; os X/Y zvýraznená.
+- High-DPI: canvas sa škáluje podľa `devicePixelRatio`.
+
+### 3.7 Mobilné ovládanie (najväčšie UX riziko)
+
+Na dotyku neexistuje „hover“, takže nie je čo prichytiť pred kliknutím. Návrh:
+- **Jeden prst – ťahanie počas promptu na bod:** zobrazí sa nitkový kríž **posunutý ~60 px nad prst** (prst ho nezakrýva) s osnap značkou; **zdvihnutie prsta = potvrdenie bodu**. Krátky ťuk = bod priamo na mieste ťuku (so snapom).
+- **Jeden prst – ťahanie mimo príkazu:** výberové okno (zľava = okno, sprava = prekríženie) – M2.
+- **Dva prsty:** zoom + pan (požiadavka).
+- **Vlastná kompaktná klávesnica** (číslice, `.`, `,`, `@`, `<`, `-`, ⌫, Enter, Esc, + tlačidlá volieb). Dôvod: numerická klávesnica Androidu nemá `@` ani `<` a plná klávesnica zakryje polovicu výkresu. Systémovú klávesnicu bude možné vyvolať tiež (na písanie názvov príkazov).
+- Panel nástrojov s ikonami + slovenskými popiskami, tlačidlá Späť/Znovu stále viditeľné, veľkosť cieľov ≥ 44 px.
+
+### 3.8 Výber a úpravy (M2)
+
+- Klik/ťuk = entita najbližšia v clone; Shift+klik (desktop) / prepínač „Odobrať“ (mobil) = odobratie.
+- Okno zľava doprava (plná modrá) = entity úplne vnútri; sprava doľava (prerušovaná zelená) = entity pretínajúce okno alebo vnútri (ako AutoCAD).
+- Podporovaný predvýber aj výber vo vnútri príkazu („Vyberte objekty:“).
+- ODSAD: úsečka, kružnica, oblúk, polyline (vrátane oblúkových segmentov; rohy spájané predĺžením/orezaním susedných segmentov). Viď riziká.
+- ORIEZNI/PREDLZ: režim „všetko sú hrany“ (rýchly ako v novom AutoCADe) – ťukne sa na časť, ktorá sa má odstrániť/predĺžiť; úsečka, oblúk, kružnica (→ oblúk), polyline (rozdelenie / predĺženie koncového segmentu).
+- ZAOBLI: polomer `R`, dve úsečky / dva segmenty polyline / úsečka‑oblúk, a voľba **`P` Lomená čiara = zaobliť všetky rohy polyline** (presne to treba na obdĺžnik R5). R=0 = ostrý roh (orezanie/predĺženie).
+- Vrstvy: pridať, premenovať, aktuálna, farba, viditeľná, zamknutá (zamknutú nemožno vybrať/upraviť, kreslí sa stlmene). Vrstva „0“ je nezmazateľná.
+- **Farby vrstiev = paleta ACI (AutoCAD Color Index 1–255)**. Dôvod: DXF R12 nepozná RGB („true color“ prišiel v R2004); voľba z ACI zaručí, že farba po exporte a reimporte sedí.
+
+### 3.9 Kóty (M3)
+
+- Lineárna (vodorovná/zvislá podľa smeru ťahania, voľby `H`/`V`), zarovnaná, polomer (`R5`), priemer (`Ø10`).
+- Jeden pevný kótovací štýl (ISO‑25: výška textu 2,5 mm, šípky 2,5 mm, presah 1,25 mm, odsadenie 0,625 mm); text = nameraná hodnota, max. 2 desatinné miesta bez koncových núl. Upraviteľný štýl nie je v rozsahu.
+- Kóty sú **neasociatívne** (po posunutí obrysu sa neaktualizujú) – asociativita nebola požadovaná a výrazne by zvýšila zložitosť.
+
+### 3.10 Súbory (M3)
+
+- **Projekt JSON**: `{ format: "webcad", version: 1, units: "mm", layers, entities, view }`, s migráciami podľa `version`. Validácia pri otvorení.
+- **Autosave**: localStorage, debounce ~1 s po každej zmene; pri štarte ponuka „Obnoviť neuložený výkres?“. Limit ~5 MB – pri prekročení upozornenie (nie tichá strata).
+- Uloženie/otvorenie: na Android Chrome nie je File System Access API → stiahnutie súboru (`<a download>`) a `<input type="file">`; na desktop Chrome sa použije `showSaveFilePicker`, ak je k dispozícii.
+- **DXF export R12 (AC1009)**: sekcie HEADER (`$ACADVER AC1009`, `$EXTMIN/MAX`), TABLES (LTYPE CONTINUOUS, LAYER s ACI a znamienkom pre vypnutú vrstvu, STYLE STANDARD), BLOCKS, ENTITIES. Mapovanie: LINE, CIRCLE, ARC, polyline → `POLYLINE/VERTEX/SEQEND` s bulge (R12 nemá LWPOLYLINE), kóta → `DIMENSION` + anonymný blok `*Dn` s vykreslenou geometriou (tak to R12 vyžaduje; čítačky, ktoré DIMENSION nepodporujú, aspoň zobrazia blok).
+- **DXF import**: čítanie R12 aj novších ASCII DXF (LINE, CIRCLE, ARC, LWPOLYLINE, POLYLINE 2D, DIMENSION podporovaných typov, tabuľka LAYER). Nepodporované entity sa preskočia a používateľ dostane súhrn („Preskočené: 3× TEXT, 1× HATCH“).
+- Overenie: v prostredí automaticky (1) round-trip testy export→import, (2) validácia `ezdxf` (Python, audit), (3) ak sa dá nainštalovať, otvorenie v **LibreCAD** cez príkazový riadok (`librecad dxf2png`) a kontrola vyrenderovaného obrázka. **Finálne overenie v „inom CAD programe“ na tvojej strane** – v kontajneri nemám AutoCAD.
+
+### 3.11 PWA
+
+- `vite-plugin-pwa`: manifest (názov, ikony 192/512 + maskable, `display: standalone`, orientácia ľubovoľná), precache všetkých assetov → plne offline.
+- Aktualizácia: pri novej verzii lišta „Je dostupná nová verzia – Obnoviť“ (prompt, nie tichý reload uprostred kreslenia).
+- **PWA na Androide vyžaduje HTTPS** → potrebujem hosting (viď otázka 1).
+
+---
+
+## 4. Štruktúra priečinkov
+
+```
+/ (koreň repozitára)
+├─ PLAN.md, CLAUDE.md, README.md
+├─ index.html
+├─ package.json, tsconfig.json, vite.config.ts, playwright.config.ts
+├─ public/icons/                 ikony PWA
+├─ src/
+│  ├─ main.tsx                   štart aplikácie
+│  ├─ app/                       zloženie: store, AppController (prepája vrstvy)
+│  ├─ geometry/                  ČISTÉ funkcie + *.test.ts vedľa nich
+│  │  ├─ vec.ts, tolerance.ts, bbox.ts, transform.ts, angle.ts
+│  │  ├─ intersect.ts, perpendicular.ts, tangent.ts, distance.ts
+│  │  ├─ bulge.ts, offset.ts, trim.ts, extend.ts, fillet.ts
+│  │  └─ dimension.ts            odvodená geometria kót (M3)
+│  ├─ model/                     entity, Layer, Document, id generátor
+│  ├─ commands/                  DocCommand, UndoStack, Add/Remove/Replace/Layer
+│  ├─ tools/                     interaktívne príkazy (line.ts, pline.ts, …) + registry.ts (aliasy)
+│  ├─ snap/                      osnap engine, ortho
+│  ├─ input/                     parse.ts (súradnice), pointer.ts (myš/dotyk/gestá), keyboard.ts
+│  ├─ render/                    camera.ts, grid.ts, canvasRenderer.ts, overlays.ts, aci.ts
+│  ├─ io/
+│  │  ├─ project.ts, autosave.ts
+│  │  └─ dxf/ writer.ts, reader.ts, tokens.ts
+│  ├─ ui/                        React: CommandLine, Toolbar, StatusBar, LayersPanel, Keypad
+│  ├─ i18n/sk.ts                 VŠETKY texty UI na jednom mieste
+│  └─ architecture.test.ts       kontrola pravidiel importov
+├─ e2e/                          Playwright: desktop + mobil (Pixel 7, dotyk)
+└─ scripts/verify-dxf.py         ezdxf audit (voliteľne LibreCAD render)
+```
+
+---
+
+## 5. Testovanie
+
+- **Vitest (unit)**: celá `geometry/` (cieľ: každá verejná funkcia má testy vrátane hraničných prípadov), parser súradníc, aliasy, UndoStack, nástroje cez podsunuté vstupy (napr. „REC, 0,0, @100,50“ → uzavretá polyline 100×50), DXF writer (snapshot + round-trip), JSON migrácie.
+- **Playwright (E2E)**, projekty `desktop-chromium` a `mobile` (emulácia Pixel 7, `hasTouch`):
+  - M1: načítanie, nakreslenie obdĺžnika cez príkazový riadok, undo/redo, zoom kolieskom, pan.
+  - M2: výber oknom, ZAOBLI R5 polyline.
+  - M3: kóta, export DXF (zachytenie stiahnutia + kontrola obsahu), uloženie/otvorenie JSON, obnova z autosave.
+  - Pinch: Playwright nemá API na viac prstov → syntetické `PointerEvent`y / CDP `Input.dispatchTouchEvent`. Je to emulácia, nie reálne zariadenie.
+- `npm test` = Vitest; `npm run test:e2e` = Playwright (spúšťam po každom milníku; do `npm test` ho nedávam, aby bol rýchly – ak chceš oba v `npm test`, upravím).
+
+---
+
+## 6. Riziká
+
+| # | Riziko | Dopad | Opatrenie |
+|---|---|---|---|
+| 1 | Presnosť dotyku, chýba hover | vysoký – hlavný scenár je mobil | posunutý kríž nad prstom, väčšia clona snapu, súradnice z klávesnice, test na reálnom zariadení po M1 |
+| 2 | Offset polyline s oblúkmi (degenerované segmenty, samopretínanie) | stredný | lokálne riešenie rohov + vyradenie segmentov so zápornou dĺžkou/polomerom; **globálne odstránenie samopretnutí v M2 nebude** (odhad: pokryje bežné obrysy, nie zložité tvary) |
+| 3 | Kompatibilita DXF R12 kót medzi programami | stredný | DIMENSION + anonymný blok; ak cieľový program kóty zobrazí zle, voľba „exportovať kóty ako čiary a text“ |
+| 4 | DXF R12 nemá jednotky ani RGB | nízky | výkres je v mm (cieľový program treba mať v mm); farby len ACI |
+| 5 | Numerické tolerancie (priesečník pri dotyku, trim na koncovom bode) | stredný | centralizované EPS, testy hraničných prípadov |
+| 6 | Klávesnica Androidu (`@`, `<`, zakrytie plochy) | stredný | vlastná klávesnica |
+| 7 | Service worker podrží starú verziu | nízky | prompt na aktualizáciu, verzia v stavovom riadku |
+| 8 | Limit localStorage (~5 MB) | nízky | upozornenie; neskôr IndexedDB |
+| 9 | Neviem otvoriť DXF v AutoCADe v kontajneri | stredný | ezdxf + LibreCAD automaticky, finálne overenie ty |
+| 10 | Nové hlavné verzie (TS 7, Vite 8) – nekompatibilné pluginy | nízky | pri inštalácii overím, prípadne o verziu nižšie |
+| 11 | Kontajner je dočasný – necommitnutá/nepushnutá práca sa stratí | vysoký | push na GitHub po každom milníku (viď otázka 1) |
+
+---
+
+## 7. Postup po milníkoch
+
+Každý milník: implementácia → `npm run build` + `npm test` + `npm run test:e2e` → oprava chýb → git commit → (push + nasadenie) → návod na test na mobile.
+
+Odhad rozsahu: M1 najväčší (infraštruktúra), M2 geometricky najnáročnejší (offset/trim/fillet), M3 hlavne DXF.
+
+---
+
+## 8. Rozhodnutia (odpovede na otázky, 2026-12-20)
+
+1. **Repozitár a hosting:** nový GitHub repozitár `webcad`, nasadenie na **GitHub Pages** (`luckaierik-cpu.github.io/webcad`) cez GitHub Actions.
+2. **CAD program na overenie DXF:** **AutoCAD** (overuje používateľ). V kontajneri automaticky ezdxf audit + LibreCAD render; DXF R12 bude cielene odladený na AutoCAD (správne TABLES, DIMENSION s anonymným blokom `*D`, `$DIMSTYLE`).
+3. **Desatinný oddeľovač:** v kótach čiarka podľa STN (`Ø12,5`), v príkazovom riadku bodka.
+4. **Aliasy:** podľa tabuľky v 3.4.
+5. **Mobilné ovládanie:** podľa 3.7 (platí, ak nebudú pripomienky).
+6. **CAM:** cieľový riadiaci systém je **Heidenhain TNC 640 Klartext**; CAM fáza nadviaže na repozitár `luckaierik-cpu/tnc640-klartext`.
+
+---
+
+## 9. Neskôr – návrh (teraz sa NEIMPLEMENTUJE)
+
+### 9.1 3D: extrúzia cez replicad (OpenCascade)
+
+- **Rozpoznanie kontúr:** uzavreté polyline a kružnice priamo; z voľných úsečiek/oblúkov skladanie slučiek podľa zhody koncových bodov (tolerancia `EPS_POINT`); vnorenie kontúr (otvory) podľa obsahovania.
+- **Prevod:** polyline s bulge → replicad `draw()` s `lineTo` a oblúkmi cez tri body (stred oblúka segmentu sa dá vypočítať z bulge) → `sketchOnPlane('XY')` → `extrude(h)`, otvory cez `cut`.
+- **Beh vo Web Workeri** (OpenCascade WASM má desiatky MB; nesmie blokovať UI), **lazy-load** až pri prvom použití 3D, nie v počiatočnom precache PWA (alebo voliteľné „stiahnuť 3D modul pre offline“).
+- **Zobrazenie:** samostatný Three.js pohľad (perspektíva/orto, orbit), mesh z replicadu.
+- **Export:** STL (`blobSTL`), STEP (`blobSTEP`) z replicadu.
+- Riziká: pamäť a čas inicializácie WASM na slabších Androidoch; veľkosť stiahnutia.
+
+### 9.2 CAM: G-kód pre 2D obrysy
+
+- Vstup: uzavreté/otvorené kontúry z rovnakého rozpoznania ako 3D.
+- Parametre operácie: priemer nástroja, strana (vonkajší/vnútorný/na čiare), hĺbka, krok do hĺbky, posuvy, otáčky, nájazd/výjazd (tangenciálny oblúk), mostíky (voliteľne).
+- Dráha: buď offset kontúry o polomer nástroja (využije `geometry/offset`), alebo programovanie po obryse s korekciou v riadiacom systéme (G41/G42) – rozhodne zvolený riadiaci systém.
+- Oblúky ako G2/G3 (I/J alebo R), úsečky G1; simulácia dráhy v 2D pohľade.
+- **Rozhodnutie: cieľový riadiaci systém je Heidenhain TNC 640, výstup v dialógu Klartext** (`.H` program: `BEGIN PGM … MM`, `BLK FORM`, `TOOL CALL`, `L X.. Y.. RL/RR/R0 F..`, `CC X.. Y..` + `C X.. Y.. DR+/DR-`, prípadne `CT`/`RND` pre zaoblenia, `END PGM`). Nie ISO G-kód.
+- **Nadviazanie na repozitár `luckaierik-cpu/tnc640-klartext`:** pred začatím CAM fázy ho preštudujem a prevezmem/zladím s ním syntax, konvencie (číslovanie blokov, formát čísiel, cykly) a prípadné existujúce generátory alebo validátory, namiesto písania od nuly.
+- Korekcia polomeru nástroja: preferovane v riadiacom systéme (`RL`/`RR`), dráha po obryse; alternatíva offset v aplikácii (`R0`). Upresní sa v CAM fáze.
+- Postprocesor bude za rozhraním (`Postprocessor`), aby bolo neskôr možné pridať aj iný systém – ale implementuje sa len Klartext TNC 640.
