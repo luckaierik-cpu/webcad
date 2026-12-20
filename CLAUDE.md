@@ -10,7 +10,7 @@ Webová 2D CAD aplikácia v štýle AutoCAD-u pre mobil (Android, dotyk) aj PC. 
 ## Príkazy
 - `npm run dev` – vývojový server
 - `npm run build` – typecheck (`tsc --noEmit`) + produkčný build; musí prejsť bez chýb aj varovaní TS
-- `npm test` – Vitest (unit)
+- `npm test` – Vitest (unit) + E2E test „ukážkový dielec“ (`e2e/sample-part.spec.ts`, Playwright projekt `sample`, DXF overuje `scripts/check-sample-part.py` cez Python ezdxf); spúšťať po každej zmene. Len unit: `npm run test:unit`. Aktualizácia ukážky v menu a snímok v `docs/test-screens/`: `UPDATE_SAMPLE=1 npm test`
 - `npm run test:e2e` – Playwright (desktop + mobilná emulácia); spúšťať pred každým commitom milníka
 - Playwright spúšťať s `--trace off` (trace len pri ladení zlyhaného testu)
 

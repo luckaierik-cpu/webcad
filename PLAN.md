@@ -260,7 +260,8 @@ Na dotyku neexistuje „hover“, takže nie je čo prichytiť pred kliknutím. 
   - M2: výber oknom/prekrížením (myš aj ťahanie perom), ZMAZAT, POSUN, ORIEZNI, ZAOBLI R5 polyline, panel vrstiev.
   - M3: kóta, export DXF (zachytenie stiahnutia + kontrola obsahu), uloženie/otvorenie JSON, obnova z autosave.
   - Pinch: Playwright nemá API na viac prstov → syntetické `PointerEvent`y / CDP `Input.dispatchTouchEvent`. Je to emulácia, nie reálne zariadenie.
-- `npm test` = Vitest; `npm run test:e2e` = Playwright (spúšťam po každom milníku; do `npm test` ho nedávam, aby bol rýchly – ak chceš oba v `npm test`, upravím).
+- `npm test` = Vitest + E2E „ukážkový dielec“ (Playwright projekt `sample`, ~20 s; beží po každej zmene aj v CI). `npm run test:unit` = len Vitest; `npm run test:e2e` = všetky Playwright projekty (po každom milníku).
+- **Ukážkový dielec** (`e2e/sample-part.spec.ts`, rozhodnutie používateľa 2026-12-20): na emulovanom telefóne 412 × 915 nakreslí výhradne cez UI (pero = body a uchopenie ťuknutím, prsty = zoom/posun, vlastná klávesnica = súradnice) dosku 200 × 100 s rohmi R10, otvory 4× Ø12 a Ø40, drážku 60 × 10 (ZAOBLI rovnobežných úsečiek) a 6 kót vo vrstvách OBRYS/OTVORY/KOTY. Overí model (±0,001 mm), uloží projekt, exportuje DXF, znova ho importuje a porovná, DXF nezávisle overí `scripts/check-sample-part.py` (Python ezdxf, vlastné očakávané hodnoty) a otvorí ukážku z menu. Výkres je zabalený v aplikácii ako „Otvoriť ukážku“ (menu ⋯, funguje offline); `UPDATE_SAMPLE=1 npm test` ho pregeneruje spolu so snímkami v `docs/test-screens/`. CI navyše inštaluje Chromium pre Playwright a Python balík ezdxf (len vývojové nástroje, nie závislosť aplikácie).
 
 ---
 
