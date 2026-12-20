@@ -1,0 +1,10 @@
+/** Central numeric tolerances. Never hard-code epsilons elsewhere. */
+
+/** Length tolerance for algebraic degeneracy checks (mm). */
+export const EPS_LEN = 1e-9;
+/** Two points closer than this are considered identical (mm). */
+export const EPS_POINT = 1e-6;
+/** Angular tolerance (radians). */
+export const EPS_ANGLE = 1e-12;
+/** Relative tolerance for dimensionless quantities (sines, ratios). */
+export const EPS_REL = 1e-12;
