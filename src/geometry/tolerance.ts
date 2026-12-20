@@ -8,3 +8,5 @@ export const EPS_POINT = 1e-6;
 export const EPS_ANGLE = 1e-12;
 /** Relative tolerance for dimensionless quantities (sines, ratios). */
 export const EPS_REL = 1e-12;
+/** Tolerance for dimensionless curve parameters (see geometry/curve.ts). */
+export const EPS_PARAM = 1e-12;

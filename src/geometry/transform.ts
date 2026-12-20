@@ -1,0 +1,76 @@
+import { angleOf, normalizeAngle } from './angle';
+import { arcShape, circleShape, lineShape, polylineShape, type Shape } from './shapes';
+import { EPS_POINT } from './tolerance';
+import { add, distance, dot, rotateAround, scale, sub, vec, type Vec2 } from './vec';
+
+/** Moves a shape by the vector d. */
+export function translateShape(s: Shape, d: Vec2): Shape {
+  switch (s.kind) {
+    case 'line':
+      return lineShape(add(s.p1, d), add(s.p2, d));
+    case 'circle':
+      return circleShape(add(s.center, d), s.r);
+    case 'arc':
+      return arcShape(add(s.center, d), s.r, s.start, s.end);
+    case 'polyline':
+      return polylineShape(
+        s.vertices.map((v) => ({ x: v.x + d.x, y: v.y + d.y, bulge: v.bulge })),
+        s.closed,
+      );
+  }
+}
+
+/** Rotates a shape around center by angle (radians, CCW positive). */
+export function rotateShape(s: Shape, center: Vec2, angle: number): Shape {
+  const r = (p: Vec2) => rotateAround(p, center, angle);
+  switch (s.kind) {
+    case 'line':
+      return lineShape(r(s.p1), r(s.p2));
+    case 'circle':
+      return circleShape(r(s.center), s.r);
+    case 'arc':
+      return arcShape(r(s.center), s.r, normalizeAngle(s.start + angle), normalizeAngle(s.end + angle));
+    case 'polyline':
+      return polylineShape(
+        s.vertices.map((v) => {
+          const p = r(vec(v.x, v.y));
+          return { x: p.x, y: p.y, bulge: v.bulge };
+        }),
+        s.closed,
+      );
+  }
+}
+
+/** Reflection of point p across the infinite line through a and b (a must differ from b). */
+export function reflectPoint(p: Vec2, a: Vec2, b: Vec2): Vec2 {
+  const d = sub(b, a);
+  const t = dot(sub(p, a), d) / dot(d, d);
+  const foot = add(a, scale(d, t));
+  return sub(scale(foot, 2), p);
+}
+
+/**
+ * Mirrors a shape across the line a–b. Arcs stay CCW: a reflection reverses orientation, so the
+ * mirrored start is the reflected end. Polyline bulges change sign. Null when a and b coincide.
+ */
+export function mirrorShape(s: Shape, a: Vec2, b: Vec2): Shape | null {
+  if (distance(a, b) < EPS_POINT) return null;
+  const m = (p: Vec2) => reflectPoint(p, a, b);
+  const phi = angleOf(sub(b, a));
+  switch (s.kind) {
+    case 'line':
+      return lineShape(m(s.p1), m(s.p2));
+    case 'circle':
+      return circleShape(m(s.center), s.r);
+    case 'arc':
+      return arcShape(m(s.center), s.r, normalizeAngle(2 * phi - s.end), normalizeAngle(2 * phi - s.start));
+    case 'polyline':
+      return polylineShape(
+        s.vertices.map((v) => {
+          const p = m(vec(v.x, v.y));
+          return { x: p.x, y: p.y, bulge: -v.bulge };
+        }),
+        s.closed,
+      );
+  }
+}
