@@ -10,6 +10,8 @@ import {
   dimensionValue,
   DIM_STYLE,
   formatDimNumber,
+  SCREEN_DIM_PX,
+  screenDimStyle,
   radiusDimension,
   readableAngle,
   textBox,
@@ -252,5 +254,42 @@ describe('dimension extents, picking and transforms', () => {
 
   it('mirror with a degenerate axis returns null', () => {
     expect(mirrorShape(d, vec(1, 1), vec(1, 1))).toBeNull();
+  });
+});
+
+describe('screen-sized dimension style (text and arrows keep their px size at every zoom)', () => {
+  const dims = [
+    dimensionShape('linear', vec(0, 0), vec(160, 0), vec(80, -10), 0),
+    dimensionShape('linear', vec(0, 0), vec(0, 60.5), vec(-10, 30), H),
+    dimensionShape('radius', vec(0, 0), vec(10, 0), vec(25, 5)),
+    dimensionShape('diameter', vec(-20, 0), vec(20, 0), vec(30, 8)),
+  ];
+  it.each([0.2, 1, 1.5, 8, 60])('scale %s px/mm: text height and arrow length are constant in px', (scale) => {
+    const st = screenDimStyle(scale);
+    for (const d of dims) {
+      const g = dimensionGeometry(d, st);
+      expect(g.text.height * scale).toBeCloseTo(SCREEN_DIM_PX.textHeight, 9);
+      for (const [tip, base1] of g.arrows) {
+        expect(Math.hypot(base1!.x - tip!.x, base1!.y - tip!.y) * scale).toBeGreaterThan(SCREEN_DIM_PX.arrowSize * 0.98);
+      }
+      // The value does not depend on the style.
+      expect(g.text.value).toBe(dimensionText(d));
+    }
+  });
+  it('the default (DXF) style stays in mm', () => {
+    expect(dimensionGeometry(dims[0]!).text.height).toBe(DIM_STYLE.textHeight);
+  });
+  it('text keeps decimal comma and R / Ø prefixes', () => {
+    expect(dimensionGeometry(dims[1]!, screenDimStyle(2)).text.value).toBe('60,5');
+    expect(dimensionGeometry(dims[2]!, screenDimStyle(2)).text.value).toBe('R10');
+    expect(dimensionGeometry(dims[3]!, screenDimStyle(2)).text.value).toBe('Ø40');
+  });
+  it('arrows go outside when the span is shorter than two arrows, in px terms', () => {
+    const d = dimensionShape('linear', vec(0, 0), vec(10, 0), vec(5, -4), 0);
+    // 10 mm at 1 px/mm = 10 px < 2 × 9 px: outside arrows point at the extension lines (tip x outside 0..10 inward).
+    const outside = dimensionGeometry(d, screenDimStyle(1));
+    const inside = dimensionGeometry(d, screenDimStyle(10));
+    expect(outside.arrows[0]![1]!.x).toBeLessThan(outside.arrows[0]![0]!.x); // base left of tip: pointing right-to-left outwards
+    expect(inside.arrows[0]![1]!.x).toBeGreaterThan(inside.arrows[0]![0]!.x);
   });
 });

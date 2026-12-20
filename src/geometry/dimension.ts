@@ -4,17 +4,47 @@ import { dimensionShape, lineShape, type ArcShape, type CircleShape, type Dimens
 import { EPS_DIR, EPS_POINT } from './tolerance';
 import { add, distance, dot, fromPolar, length, midpoint, normalize, perp, scale, sub, vec, type Vec2 } from './vec';
 
-/** Fixed ISO-25 dimension style (mm). */
-export const DIM_STYLE = {
+/** Sizes of the dimension elements (one unit system: mm for the drawing, px for the screen). */
+export interface DimStyle {
+  readonly textHeight: number;
+  readonly arrowSize: number;
+  /** Extension line beyond the dimension line (DIMEXE). */
+  readonly extBeyond: number;
+  /** Gap between the measured point and the extension line (DIMEXO). */
+  readonly extOffset: number;
+  /** Gap between the dimension line and the text (DIMGAP). */
+  readonly textGap: number;
+}
+
+/** Fixed ISO-25 dimension style (mm): used for DXF, picking and extents. */
+export const DIM_STYLE: DimStyle = {
   textHeight: 2.5,
   arrowSize: 2.5,
-  /** Extension line beyond the dimension line (DIMEXE). */
   extBeyond: 1.25,
-  /** Gap between the measured point and the extension line (DIMEXO). */
   extOffset: 0.625,
-  /** Gap between the dimension line and the text (DIMGAP). */
   textGap: 0.625,
-} as const;
+};
+
+/** Dimension element sizes on the screen (px): readable at every zoom, independent of the scale. */
+export const SCREEN_DIM_PX: DimStyle = {
+  textHeight: 13,
+  arrowSize: 9,
+  extBeyond: 4,
+  extOffset: 2,
+  textGap: 3,
+};
+
+/** The on-screen style expressed in mm for a camera scale (px per mm). */
+export function screenDimStyle(pxPerMm: number): DimStyle {
+  const k = 1 / pxPerMm;
+  return {
+    textHeight: SCREEN_DIM_PX.textHeight * k,
+    arrowSize: SCREEN_DIM_PX.arrowSize * k,
+    extBeyond: SCREEN_DIM_PX.extBeyond * k,
+    extOffset: SCREEN_DIM_PX.extOffset * k,
+    textGap: SCREEN_DIM_PX.textGap * k,
+  };
+}
 
 /** Closed filled arrow: half of its base width relative to its length (AutoCAD: width = size / 3). */
 const ARROW_HALF_WIDTH = 1 / 6;
@@ -78,18 +108,18 @@ export function readableAngle(a: number): number {
 }
 
 /** Arrow with its tip at tip; back = unit direction from the tip towards the arrow's base. */
-function arrow(tip: Vec2, back: Vec2): Vec2[] {
-  const base = add(tip, scale(back, DIM_STYLE.arrowSize));
-  const w = scale(perp(back), DIM_STYLE.arrowSize * ARROW_HALF_WIDTH);
+function arrow(tip: Vec2, back: Vec2, st: DimStyle): Vec2[] {
+  const base = add(tip, scale(back, st.arrowSize));
+  const w = scale(perp(back), st.arrowSize * ARROW_HALF_WIDTH);
   return [tip, add(base, w), sub(base, w)];
 }
 
 /** Text placed above a line through `at` with direction `dir` (ISO: DIMTAD = 1, text aligned). */
-function textAbove(at: Vec2, dir: number, value: string): DimText {
-  const h = DIM_STYLE.textHeight;
+function textAbove(at: Vec2, dir: number, value: string, st: DimStyle): DimText {
+  const h = st.textHeight;
   const angle = readableAngle(dir);
   const up = perp(fromPolar(1, angle));
-  return { pos: add(at, scale(up, DIM_STYLE.textGap + h / 2)), angle, height: h, value };
+  return { pos: add(at, scale(up, st.textGap + h / 2)), angle, height: h, value };
 }
 
 /** Direction of the dimension line of a linear or aligned dimension (radians). */
@@ -106,7 +136,7 @@ export function dimensionLineEnds(d: DimensionShape): { d1: Vec2; d2: Vec2 } {
 }
 
 /** Linear and aligned dimensions: the dimension line has direction dir and passes through loc. */
-function linearGeometry(d: DimensionShape, value: string): DimGeometry {
+function linearGeometry(d: DimensionShape, value: string, st: DimStyle): DimGeometry {
   const dir = linearDirection(d);
   const u = fromPolar(1, dir);
   const { d1, d2 } = dimensionLineEnds(d);
@@ -119,31 +149,31 @@ function linearGeometry(d: DimensionShape, value: string): DimGeometry {
     const len = length(v);
     if (len < EPS_POINT) continue; // measured point lies on the dimension line: no extension line
     const e = scale(v, 1 / len);
-    lines.push(lineShape(add(p, scale(e, DIM_STYLE.extOffset)), add(q, scale(e, DIM_STYLE.extBeyond))));
+    lines.push(lineShape(add(p, scale(e, st.extOffset)), add(q, scale(e, st.extBeyond))));
   }
   const span = distance(d1, d2);
   const along = normalize(sub(d2, d1)) ?? u;
-  const asz = DIM_STYLE.arrowSize;
+  const asz = st.arrowSize;
   const arrows: Vec2[][] = [];
   if (span >= 2 * asz) {
     lines.push(lineShape(d1, d2));
-    arrows.push(arrow(d1, along), arrow(d2, scale(along, -1)));
+    arrows.push(arrow(d1, along, st), arrow(d2, scale(along, -1), st));
   } else {
     // Arrows do not fit: place them outside, pointing at the extension lines.
     lines.push(lineShape(sub(d1, scale(along, 2 * asz)), add(d2, scale(along, 2 * asz))));
-    arrows.push(arrow(d1, scale(along, -1)), arrow(d2, along));
+    arrows.push(arrow(d1, scale(along, -1), st), arrow(d2, along, st));
   }
-  return { lines, arrows, text: textAbove(midpoint(d1, d2), dir, value) };
+  return { lines, arrows, text: textAbove(midpoint(d1, d2), dir, value, st) };
 }
 
 /** Radius: arrow on the curve; the line runs from the center (text inside) or outwards to the text. */
-function radiusGeometry(d: DimensionShape, value: string): DimGeometry {
+function radiusGeometry(d: DimensionShape, value: string, st: DimStyle): DimGeometry {
   const c = d.p1;
   const q = d.p2;
   const r = distance(c, q);
   const dir = normalize(sub(q, c)) ?? vec(1, 0);
-  const w = textWidth(value, DIM_STYLE.textHeight);
-  const asz = DIM_STYLE.arrowSize;
+  const w = textWidth(value, st.textHeight);
+  const asz = st.arrowSize;
   const t = dot(sub(d.loc, c), dir);
   let s: number;
   let line: LineShape;
@@ -151,23 +181,23 @@ function radiusGeometry(d: DimensionShape, value: string): DimGeometry {
   if (t > r) {
     s = Math.max(t, r + asz + w / 2);
     line = lineShape(q, add(c, scale(dir, s + w / 2)));
-    arr = arrow(q, dir);
+    arr = arrow(q, dir, st);
   } else {
     const hi = r - asz - w / 2;
     s = hi > w / 2 ? Math.min(Math.max(t, w / 2), hi) : r / 2;
     line = lineShape(c, q);
-    arr = arrow(q, scale(dir, -1));
+    arr = arrow(q, scale(dir, -1), st);
   }
-  return { lines: [line], arrows: [arr], text: textAbove(add(c, scale(dir, s)), angleOf(dir), value) };
+  return { lines: [line], arrows: [arr], text: textAbove(add(c, scale(dir, s)), angleOf(dir), value, st) };
 }
 
 /** Diameter: line through the center with arrows at both circle points; text inside or beyond p2/p1. */
-function diameterGeometry(d: DimensionShape, value: string): DimGeometry {
+function diameterGeometry(d: DimensionShape, value: string, st: DimStyle): DimGeometry {
   const c = midpoint(d.p1, d.p2);
   const r = distance(d.p1, d.p2) / 2;
   const dir = normalize(sub(d.p2, d.p1)) ?? vec(1, 0);
-  const w = textWidth(value, DIM_STYLE.textHeight);
-  const asz = DIM_STYLE.arrowSize;
+  const w = textWidth(value, st.textHeight);
+  const asz = st.arrowSize;
   const t = dot(sub(d.loc, c), dir);
   let s = t;
   let line = lineShape(d.p1, d.p2);
@@ -178,22 +208,22 @@ function diameterGeometry(d: DimensionShape, value: string): DimGeometry {
   }
   return {
     lines: [line],
-    arrows: [arrow(d.p1, dir), arrow(d.p2, scale(dir, -1))],
-    text: textAbove(add(c, scale(dir, s)), angleOf(dir), value),
+    arrows: [arrow(d.p1, dir, st), arrow(d.p2, scale(dir, -1), st)],
+    text: textAbove(add(c, scale(dir, s)), angleOf(dir), value, st),
   };
 }
 
-/** Derives lines, arrows and text of a dimension (pure; nothing of this is stored). */
-export function dimensionGeometry(d: DimensionShape): DimGeometry {
+/** Derives lines, arrows and text of a dimension (pure; nothing of this is stored). The style is in mm (default) or screen-sized (see screenDimStyle). */
+export function dimensionGeometry(d: DimensionShape, st: DimStyle = DIM_STYLE): DimGeometry {
   const value = dimensionText(d);
   switch (d.dimType) {
     case 'linear':
     case 'aligned':
-      return linearGeometry(d, value);
+      return linearGeometry(d, value, st);
     case 'radius':
-      return radiusGeometry(d, value);
+      return radiusGeometry(d, value, st);
     case 'diameter':
-      return diameterGeometry(d, value);
+      return diameterGeometry(d, value, st);
   }
 }
 
