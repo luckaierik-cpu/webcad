@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 /**
  * Enforces the layering rules from CLAUDE.md:
- * util → geometry → model → commands → tools/snap → render/input/ui/app.
+ * util → geometry → model → commands → tools/snap/io → render/input/ui/app.
  * A module may import only from its own layer or lower ones; geometry and model must not touch DOM/React.
  */
 const SRC = join(__dirname);
@@ -16,19 +16,29 @@ const ALLOWED: Record<string, readonly string[]> = {
   i18n: [],
   tools: ['util', 'geometry', 'model', 'commands', 'i18n'],
   snap: ['util', 'geometry', 'model'],
+  io: ['util', 'geometry', 'model'],
   input: ['util', 'geometry'],
   render: ['util', 'geometry', 'model', 'snap', 'i18n'],
-  app: ['util', 'geometry', 'model', 'commands', 'tools', 'snap', 'input', 'render', 'i18n'],
-  ui: ['util', 'geometry', 'model', 'commands', 'tools', 'snap', 'input', 'render', 'i18n', 'app'],
+  app: ['util', 'geometry', 'model', 'commands', 'tools', 'snap', 'io', 'input', 'render', 'i18n'],
+  ui: ['util', 'geometry', 'model', 'commands', 'tools', 'snap', 'io', 'input', 'render', 'i18n', 'app'],
 };
-const PURE_LAYERS = ['util', 'geometry', 'model', 'commands', 'tools', 'snap'];
+/** io is pure too: file formats are strings in / strings out; browser storage is injected by app. */
+const PURE_LAYERS = ['util', 'geometry', 'model', 'commands', 'tools', 'snap', 'io'];
 /** Only src/input may read raw pointer / keyboard / wheel events; everyone else consumes InputActions. */
 const RAW_INPUT = [
   /addEventListener\(\s*['"`](pointer|key|wheel|mouse|touch|contextmenu)/,
   /\b(PointerEvent|KeyboardEvent|WheelEvent|TouchEvent|MouseEvent)\b/,
   /\bon(Pointer|Key|Mouse|Touch|Wheel)\w*\s*=/,
 ];
-const FORBIDDEN_IN_PURE = [/^react/, /^react-dom/, /\bdocument\./, /\bwindow\./, /HTMLCanvasElement/, /CanvasRenderingContext2D/];
+const FORBIDDEN_IN_PURE = [
+  /^react/,
+  /^react-dom/,
+  /\bdocument\./,
+  /\bwindow\./,
+  /\blocalStorage\b/,
+  /HTMLCanvasElement/,
+  /CanvasRenderingContext2D/,
+];
 
 function walk(dir: string): string[] {
   return readdirSync(dir).flatMap((f) => {

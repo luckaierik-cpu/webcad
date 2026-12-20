@@ -15,7 +15,8 @@ Webová 2D CAD aplikácia v štýle AutoCAD-u pre mobil (Android, dotyk) aj PC. 
 - Playwright spúšťať s `--trace off` (trace len pri ladení zlyhaného testu)
 
 ## Architektúra (nemeniť bez súhlasu)
-- Vrstvy a smer závislostí: `util` (bez závislostí) → `geometry` → `model` → `commands` → `tools`/`snap` → `render`/`input`/`ui`/`app`.
+- Vrstvy a smer závislostí: `util` (bez závislostí) → `geometry` → `model` → `commands` → `tools`/`snap`/`io` → `render`/`input`/`ui`/`app`.
+- `src/io` (súborové formáty JSON/DXF, autosave) je čistá vrstva: reťazce dnu/von, úložisko (localStorage) a súbory dodáva `app`/`ui`.
 - `src/geometry` a `src/model` **nesmú** importovať DOM, Canvas, React ani nič z vyšších vrstiev. Vynucuje `src/architecture.test.ts`.
 - Geometria = **čisté funkcie** (bez vedľajších efektov, bez mutácie vstupov). Každá nová verejná funkcia v `geometry/` má unit test vrátane hraničných prípadov (rovnobežnosť, dotyk, nulová dĺžka, uhol cez 0/2π).
 - Entity sú **immutable**. Dokument sa mení **iba** cez `DocCommand` vykonaný cez `UndoStack` – nikdy priamo z UI/nástroja.
