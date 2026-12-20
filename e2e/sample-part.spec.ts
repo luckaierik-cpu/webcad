@@ -116,6 +116,54 @@ async function screenshot(page: Page, name: string): Promise<void> {
   }
 }
 
+/** Dimension texts of the part, in the order of the dimensions drawn. Decimal comma would apply to non-integers. */
+const DIM_TEXTS = ['200', '100', '160', '60', 'Ø40', 'R10'];
+
+/**
+ * Every dimension is visible on the phone: its text has the right value, is readable (≥ 11 px), lies
+ * inside the canvas, and the canvas really has dimension-colored pixels at the text and at the arrows.
+ */
+async function expectDimensionsVisible(page: Page, where: string): Promise<void> {
+  const s = await state(page);
+  const dims = s.dimensions.filter((d) => DIM_TEXTS.includes(d.value));
+  const inView = dims.filter((d) => d.text.x > 0 && d.text.x < s.viewport.width && d.text.y > 0 && d.text.y < s.viewport.height);
+  // At a zoomed-in detail not every dimension is on the screen; at extents all six are.
+  if (where.includes('celok') || where.includes('ukážka')) expect(inView.map((d) => d.value).sort(), where).toEqual([...DIM_TEXTS].sort());
+  expect(inView.length, `${where}: no dimension in view`).toBeGreaterThan(0);
+  for (const d of inView) {
+    expect(d.text.px, `${where}: text ${d.value} height px`).toBeGreaterThanOrEqual(11);
+    expect(d.arrows.length, `${where}: ${d.value} arrows`).toBeGreaterThanOrEqual(1);
+  }
+  const lit = await page.evaluate(
+    ({ items }) => {
+      const canvas = document.querySelector('canvas[data-testid="canvas"]') as HTMLCanvasElement;
+      const ctx = canvas.getContext('2d')!;
+      const k = canvas.width / canvas.clientWidth;
+      // ACI 3 (green) is the KOTY layer color; count strongly green pixels in a box.
+      const count = (cx: number, cy: number, hw: number, hh: number) => {
+        const x0 = Math.max(0, Math.round((cx - hw) * k));
+        const y0 = Math.max(0, Math.round((cy - hh) * k));
+        const w = Math.max(1, Math.min(canvas.width - x0, Math.round(2 * hw * k)));
+        const h = Math.max(1, Math.min(canvas.height - y0, Math.round(2 * hh * k)));
+        const data = ctx.getImageData(x0, y0, w, h).data;
+        let n = 0;
+        for (let i = 0; i < data.length; i += 4) if (data[i + 1]! > 150 && data[i]! < 110 && data[i + 2]! < 110) n++;
+        return n;
+      };
+      return items.map((d) => ({
+        value: d.value,
+        text: count(d.text.x, d.text.y, d.text.width / 2 + 2, d.text.px / 2 + 2),
+        arrows: d.arrows.map((a) => count(a.x, a.y, 1.5, 1.5)),
+      }));
+    },
+    { items: inView },
+  );
+  for (const l of lit) {
+    expect(l.text, `${where}: pixels of text ${l.value}`).toBeGreaterThanOrEqual(15);
+    for (const a of l.arrows) expect(a, `${where}: arrow pixels of ${l.value}`).toBeGreaterThanOrEqual(4);
+  }
+}
+
 // ---------------------------------------------------------------- model comparison
 
 const near = (a: number, b: number) => Math.abs(a - b) <= TOL;
@@ -254,10 +302,10 @@ function verifyPart(s: DebugState): void {
   const u = Math.hypot(toLoc.x, toLoc.y);
   const dP2 = { x: 100 + (20 * toLoc.x) / u, y: 50 + (20 * toLoc.y) / u };
   const expDims: { type: DimensionShape['dimType']; value: number; p1: P; p2: P; loc: P; rotation?: number }[] = [
-    { type: 'linear', value: 200, p1: { x: 0, y: 10 }, p2: { x: 200, y: 10 }, loc: { x: 100, y: -20 }, rotation: 0 },
-    { type: 'linear', value: 100, p1: { x: 10, y: 0 }, p2: { x: 10, y: 100 }, loc: { x: -20, y: 50 }, rotation: Math.PI / 2 },
-    { type: 'linear', value: 160, p1: { x: 20, y: 20 }, p2: { x: 180, y: 20 }, loc: { x: 100, y: -10 }, rotation: 0 },
-    { type: 'linear', value: 60, p1: { x: 20, y: 20 }, p2: { x: 20, y: 80 }, loc: { x: -10, y: 50 }, rotation: Math.PI / 2 },
+    { type: 'linear', value: 200, p1: { x: 0, y: 10 }, p2: { x: 200, y: 10 }, loc: { x: 100, y: -30 }, rotation: 0 },
+    { type: 'linear', value: 100, p1: { x: 10, y: 0 }, p2: { x: 10, y: 100 }, loc: { x: -30, y: 50 }, rotation: Math.PI / 2 },
+    { type: 'linear', value: 160, p1: { x: 20, y: 20 }, p2: { x: 180, y: 20 }, loc: { x: 100, y: -14 }, rotation: 0 },
+    { type: 'linear', value: 60, p1: { x: 20, y: 20 }, p2: { x: 20, y: 80 }, loc: { x: -14, y: 50 }, rotation: Math.PI / 2 },
     { type: 'diameter', value: 40, p1: { x: 200 - dP2.x, y: 100 - dP2.y }, p2: dP2, loc: { x: 128, y: 28 } },
     { type: 'radius', value: 10, p1: { x: 190, y: 90 }, p2: { x: 190 + q, y: 90 + q }, loc: { x: 215, y: 115 } },
   ];
@@ -385,21 +433,21 @@ test('ukážkový dielec: draw with pen, keypad and touch; verify, save, DXF rou
     await tool(page, 'dimLinear');
     await penTap(page, p, { x: 0, y: 10 }, { x: -3, y: 2 });
     await penTap(page, p, { x: 200, y: 10 }, { x: 3, y: 2 });
-    await keypad(page, '100,-20');
+    await keypad(page, '100,-30');
     // Overall width.
     await tool(page, 'dimLinear');
     await penTap(page, p, { x: 10, y: 0 }, { x: 2, y: 3 });
     await penTap(page, p, { x: 10, y: 100 }, { x: 2, y: -3 });
-    await keypad(page, '-20,50');
+    await keypad(page, '-30,50');
     // Hole spacing, centers picked by osnap (center).
     await tool(page, 'dimLinear');
     await penTap(page, p, { x: 20, y: 20 });
     await penTap(page, p, { x: 180, y: 20 });
-    await keypad(page, '100,-10');
+    await keypad(page, '100,-14');
     await tool(page, 'dimLinear');
     await penTap(page, p, { x: 20, y: 20 });
     await penTap(page, p, { x: 20, y: 80 });
-    await keypad(page, '-10,50');
+    await keypad(page, '-14,50');
     // Center hole diameter: the circle picked with the pen.
     await tool(page, 'dimDiameter');
     await penTap(page, p, { x: 100 - 20 * Math.SQRT1_2, y: 50 - 20 * Math.SQRT1_2 }, { x: 0, y: 0 });
@@ -420,15 +468,18 @@ test('ukážkový dielec: draw with pen, keypad and touch; verify, save, DXF rou
   await test.step('screenshots: whole part, corner, slot', async () => {
     await tool(page, 'zoom-extents');
     await penAway(page, p);
+    await expectDimensionsVisible(page, 'celok');
     await screenshot(page, 'ukazkovy-dielec-celok.png');
     await pinch(page, { x: 190, y: 90 }, 4);
     await panToCenter(page, { x: 190, y: 90 });
     await penAway(page, p);
+    await expectDimensionsVisible(page, 'detail rohu');
     await screenshot(page, 'ukazkovy-dielec-roh.png');
     await tool(page, 'zoom-extents');
     await pinch(page, { x: 100, y: 75 }, 3);
     await panToCenter(page, { x: 100, y: 75 });
     await penAway(page, p);
+    await expectDimensionsVisible(page, 'detail drážky');
     await screenshot(page, 'ukazkovy-dielec-drazka.png');
     await tool(page, 'zoom-extents');
   });
@@ -485,6 +536,8 @@ test('ukážkový dielec: draw with pen, keypad and touch; verify, save, DXF rou
     expect(s.fileName).toBe('ukazkovy-dielec');
     expect(s.dirty).toBe(false);
     expect(await history(page)).toContain('Otvorená ukážka');
+    await expect.poll(async () => (await state(page)).dimensions.length).toBe(6);
+    await expectDimensionsVisible(page, 'ukážka z menu');
   });
   await p.close();
 });
