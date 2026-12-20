@@ -13,6 +13,12 @@ export function CommandPanel({ inputRef }: { inputRef: RefObject<HTMLInputElemen
   const text = useStore(c.store, (s) => s.commandText);
   const keypad = useStore(c.store, (s) => s.keypadVisible);
   const systemKeyboard = useStore(c.store, (s) => s.systemKeyboard);
+  const selecting = useStore(c.store, (s) => s.selecting);
+  const selectionCount = useStore(c.store, (s) => s.selectionCount);
+  const activeTool = useStore(c.store, (s) => s.activeToolId);
+  const removeMode = useStore(c.store, (s) => s.removeMode);
+  // Touch alternative to Shift+click: a toggle that makes picks/windows remove from the selection.
+  const showSelectionChips = options.length === 0 && selecting && (selectionCount > 0 || activeTool !== null);
   const historyRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -62,10 +68,36 @@ export function CommandPanel({ inputRef }: { inputRef: RefObject<HTMLInputElemen
       <div className="options">
         {options.map((o) => (
           <button key={o.key} className="chip" onClick={() => c.submitOption(o.key)} data-option={o.key}>
-            <u>{optionShortcut(o)}</u>
-            {o.label.slice(1)}
+            {o.shortcut ? (
+              <>
+                {o.label} <u>({optionShortcut(o)})</u>
+              </>
+            ) : (
+              <>
+                <u>{optionShortcut(o)}</u>
+                {o.label.slice(1)}
+              </>
+            )}
           </button>
         ))}
+        {showSelectionChips && (
+          <>
+            <button
+              className={`chip${removeMode ? ' on' : ''}`}
+              onClick={() => c.setRemoveMode(!removeMode)}
+              aria-pressed={removeMode}
+              title={sk.selection.removeModeHint}
+              data-action="remove-mode"
+            >
+              {sk.selection.removeMode}
+            </button>
+            {selectionCount > 0 && (
+              <button className="chip" onClick={() => c.clearSelection()} data-action="clear-selection">
+                {sk.selection.clear}
+              </button>
+            )}
+          </>
+        )}
       </div>
     </section>
   );

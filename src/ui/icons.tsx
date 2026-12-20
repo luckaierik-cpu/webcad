@@ -49,4 +49,94 @@ export const icons: Record<string, ReactElement> = {
       <rect x="8" y="8" width="8" height="8" />
     </svg>
   ),
+  layers: (
+    <svg viewBox="0 0 24 24" {...P}>
+      <path d="m12 4 9 4.5-9 4.5-9-4.5z" />
+      <path d="m3 12.5 9 4.5 9-4.5" />
+      <path d="m3 16.5 9 4.5 9-4.5" />
+    </svg>
+  ),
+  erase: (
+    <svg viewBox="0 0 24 24" {...P}>
+      <path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13" />
+      <path d="M10 11v6M14 11v6" />
+    </svg>
+  ),
+  move: (
+    <svg viewBox="0 0 24 24" {...P}>
+      <path d="M12 3v18M3 12h18" />
+      <path d="m9 6 3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3" />
+    </svg>
+  ),
+  copy: (
+    <svg viewBox="0 0 24 24" {...P}>
+      <rect x="3.5" y="3.5" width="11" height="11" />
+      <rect x="9.5" y="9.5" width="11" height="11" strokeDasharray="2.5 2" />
+    </svg>
+  ),
+  rotate: (
+    <svg viewBox="0 0 24 24" {...P}>
+      <path d="M19 12a7 7 0 1 1-2.05-4.95" />
+      <path d="M19 4v4h-4" />
+      <circle cx="12" cy="12" r="1.4" />
+    </svg>
+  ),
+  mirror: (
+    <svg viewBox="0 0 24 24" {...P}>
+      <path d="M12 3v18" strokeDasharray="2.5 2" />
+      <path d="M9 7 3 17h6zM15 7l6 10h-6z" />
+    </svg>
+  ),
+  offset: (
+    <svg viewBox="0 0 24 24" {...P}>
+      <path d="M4 20V10a6 6 0 0 1 6-6h10" />
+      <path d="M9 20v-9a2 2 0 0 1 2-2h9" strokeDasharray="2.5 2" />
+    </svg>
+  ),
+  trim: (
+    <svg viewBox="0 0 24 24" {...P}>
+      <path d="M12 3v18" />
+      <path d="M3 12h9" />
+      <path d="M15 12h6" strokeDasharray="2 2.5" />
+      <path d="m16 9 4 6M20 9l-4 6" />
+    </svg>
+  ),
+  extend: (
+    <svg viewBox="0 0 24 24" {...P}>
+      <path d="M20 3v18" />
+      <path d="M3 12h8" />
+      <path d="M11 12h9" strokeDasharray="2.5 2" />
+      <path d="m15 9 3 3-3 3" />
+    </svg>
+  ),
+  fillet: (
+    <svg viewBox="0 0 24 24" {...P}>
+      <path d="M4 20V13a8 8 0 0 1 8-8h8" />
+      <path d="M4 5v4M4 5h4" strokeDasharray="2 2" />
+    </svg>
+  ),
+  eye: (
+    <svg viewBox="0 0 24 24" {...P}>
+      <path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12z" />
+      <circle cx="12" cy="12" r="2.8" />
+    </svg>
+  ),
+  eyeOff: (
+    <svg viewBox="0 0 24 24" {...P}>
+      <path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12z" />
+      <path d="M4 20 20 4" />
+    </svg>
+  ),
+  lock: (
+    <svg viewBox="0 0 24 24" {...P}>
+      <rect x="5" y="11" width="14" height="9" rx="1.5" />
+      <path d="M8 11V8a4 4 0 0 1 8 0v3" />
+    </svg>
+  ),
+  unlock: (
+    <svg viewBox="0 0 24 24" {...P}>
+      <rect x="5" y="11" width="14" height="9" rx="1.5" />
+      <path d="M8 11V8a4 4 0 0 1 7.5-2" />
+    </svg>
+  ),
 };

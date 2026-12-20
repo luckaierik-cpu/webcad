@@ -3,6 +3,7 @@ import type { AppController } from '../app/controller';
 import { CommandPanel } from './CommandPanel';
 import { ControllerContext } from './context';
 import { Keypad } from './Keypad';
+import { LayersPanel } from './LayersPanel';
 import { StatusBar } from './StatusBar';
 import { Toolbar } from './Toolbar';
 import { UpdateBanner } from './UpdateBanner';
@@ -26,6 +27,7 @@ export function App({ controller }: { controller: AppController }) {
         <main className="canvas-wrap">
           <canvas ref={canvasRef} className="cad-canvas" data-testid="canvas" />
           <UpdateBanner />
+          <LayersPanel />
         </main>
         <aside className="side">
           <CommandPanel inputRef={inputRef} />

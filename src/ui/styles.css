@@ -13,29 +13,29 @@
 }
 * { box-sizing: border-box; }
 html, body, #root { margin: 0; height: 100%; background: var(--bg); color: var(--text); overflow: hidden; }
-button { font: inherit; color: inherit; }
+button { font: inherit; color: inherit; -webkit-tap-highlight-color: transparent; }
 
 .app {
   display: grid;
-  grid-template-columns: 1fr;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto 1fr auto;
   grid-template-areas: 'toolbar' 'canvas' 'side';
   height: 100dvh;
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
 }
 
-/* Toolbar */
+/* Toolbar: two groups (draw + view/undo, modify); one row each in portrait, one row together when wide. */
 .toolbar {
   display: flex;
-  gap: 2px;
-  padding: 4px;
+  flex-wrap: wrap;
+  gap: 1px 6px;
+  padding: 2px;
   background: var(--panel);
   border-bottom: 1px solid var(--border);
-  overflow-x: auto;
-  scrollbar-width: none;
   grid-area: toolbar;
 }
-.toolbar .sep { width: 1px; background: var(--border); margin: 4px 1px; flex: none; }
+.tool-group { display: flex; gap: 1px; flex: 1 1 100%; min-width: 0; }
+.toolbar .sep { width: 1px; background: var(--border); margin: 4px 0; flex: none; }
 .tool {
   display: flex;
   flex-direction: column;
@@ -51,7 +51,7 @@ button { font: inherit; color: inherit; }
   cursor: pointer;
 }
 .tool svg { width: 22px; height: 22px; }
-.tool span { font-size: 10px; color: var(--muted); white-space: nowrap; }
+.tool span { font-size: 9.5px; letter-spacing: -0.15px; color: var(--muted); white-space: nowrap; max-width: 100%; overflow: hidden; }
 .tool:hover:not(:disabled) { background: var(--panel-2); }
 .tool.active { border-color: var(--accent); background: rgba(61, 139, 253, 0.15); }
 .tool:disabled { opacity: 0.35; cursor: default; }
@@ -124,6 +124,78 @@ button { font: inherit; color: inherit; }
   cursor: pointer;
 }
 .chip:hover { border-color: var(--accent); }
+.chip.on { background: #b3412f; border-color: #b3412f; color: #fff; }
+
+/* Bottom sheet over the canvas (layers) */
+.sheet {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  max-height: 85%;
+  display: flex;
+  flex-direction: column;
+  background: var(--panel);
+  border-top: 1px solid var(--border);
+  box-shadow: 0 -6px 24px rgba(0, 0, 0, 0.5);
+  z-index: 20;
+}
+.sheet-header { display: flex; align-items: center; gap: 6px; padding: 6px 8px; flex: none; }
+.sheet-title { flex: 1; font-weight: 600; }
+.sheet-error { padding: 4px 10px; color: #ff8a7a; font-size: 13px; }
+.layer-list { list-style: none; margin: 0; padding: 0 4px 6px; overflow-y: auto; }
+.layer-row { display: flex; align-items: center; gap: 2px; border-radius: 6px; }
+.layer-row.current { background: rgba(61, 139, 253, 0.12); }
+.icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: var(--touch);
+  height: var(--touch);
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+}
+.icon-btn svg { width: 22px; height: 22px; }
+.icon-btn:hover:not(:disabled) { background: var(--panel-2); }
+.icon-btn:disabled { opacity: 0.3; cursor: default; }
+.icon-btn.off { color: var(--muted); opacity: 0.6; }
+.icon-btn.warn { color: #ffb000; }
+.icon-btn input { width: 20px; height: 20px; margin: 0; }
+.swatch-dot { width: 22px; height: 22px; border-radius: 4px; border: 1px solid rgba(255, 255, 255, 0.35); }
+.layer-name-form { flex: 1; min-width: 0; display: flex; }
+.layer-name {
+  flex: 1;
+  min-width: 0;
+  height: 36px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--text);
+  font-size: 15px;
+}
+.layer-name:disabled { opacity: 0.7; }
+.aci-picker {
+  position: absolute;
+  inset: 0;
+  overflow-y: auto;
+  padding-bottom: 8px;
+  background: var(--panel);
+  z-index: 21;
+}
+.aci-section { padding: 6px 10px 2px; font-size: 12px; color: var(--muted); }
+.swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--touch), 1fr)); gap: 3px; padding: 0 8px; }
+.swatch {
+  height: var(--touch);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 4px;
+  cursor: pointer;
+}
+.swatch.current { outline: 3px solid var(--accent); outline-offset: -3px; }
 
 /* Status bar */
 .statusbar {
@@ -236,7 +308,7 @@ button { font: inherit; color: inherit; }
 /* Landscape on a phone (secondary): command panel, status bar and keypad move to a right column. */
 @media (orientation: landscape) and (max-height: 600px) {
   .app {
-    grid-template-columns: 1fr minmax(280px, 34%);
+    grid-template-columns: minmax(0, 1fr) minmax(280px, 34%);
     grid-template-rows: auto 1fr;
     grid-template-areas: 'toolbar toolbar' 'canvas side';
   }
@@ -252,6 +324,9 @@ button { font: inherit; color: inherit; }
   .tool { min-height: 38px; padding: 2px; }
   .tool svg { width: 18px; height: 18px; }
 }
-@media (pointer: fine) {
-  .tool { min-width: 64px; }
+@media (min-width: 760px) {
+  .tool-group { flex: 1 1 0; }
+}
+@media (pointer: fine) and (min-width: 1200px) {
+  .tool { min-width: 58px; }
 }

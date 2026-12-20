@@ -57,9 +57,21 @@ test('portrait 412 px: keypad and all toolbar buttons fit without scrolling', as
   await expect(page.locator('[data-key="<"]')).toBeVisible();
   const overflow = await page.locator('.toolbar').evaluate((el) => el.scrollWidth - el.clientWidth);
   expect(overflow).toBeLessThanOrEqual(0);
-  for (const id of ['line', 'pline', 'rect', 'circle', 'arc', 'undo', 'redo', 'zoom-extents']) {
-    await expect(page.locator(`[data-tool="${id}"]`)).toBeInViewport();
+  // The whole page must fit the 412 px viewport (no horizontal overflow anywhere).
+  const pageOverflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  expect(pageOverflow).toBeLessThanOrEqual(0);
+  const ids = ['line', 'pline', 'rect', 'circle', 'arc', 'layers', 'zoom-extents', 'undo', 'redo'];
+  ids.push('erase', 'move', 'copy', 'rotate', 'mirror', 'offset', 'trim', 'extend', 'fillet');
+  const vw = page.viewportSize()!.width;
+  for (const id of ids) {
+    const box = (await page.locator(`[data-tool="${id}"]`).boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(vw + 0.5);
+    expect(box.width).toBeGreaterThanOrEqual(44);
+    expect(box.height).toBeGreaterThanOrEqual(44);
   }
+  const settings = (await page.locator('[data-action="settings"]').boundingBox())!;
+  expect(settings.x + settings.width).toBeLessThanOrEqual(vw + 0.5);
   const canvas = (await page.getByTestId('canvas').boundingBox())!;
   expect(canvas.height).toBeGreaterThan(300);
 });
