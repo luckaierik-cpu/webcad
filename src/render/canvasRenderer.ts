@@ -1,0 +1,246 @@
+import { bboxIntersects, bboxOfShape } from '../geometry/bbox';
+import { primitivesOf } from '../geometry/primitives';
+import type { Primitive, Shape } from '../geometry/shapes';
+import { vec, type Vec2 } from '../geometry/vec';
+import type { ReadonlyDocument } from '../model/document';
+import type { SnapResult } from '../snap/osnap';
+import { sk } from '../i18n/sk';
+import { aciToCss } from './aci';
+import { visibleWorld, worldToScreen, type Camera, type Viewport } from './camera';
+import { gridSteps } from './grid';
+
+export interface CursorState {
+  /** Effective cursor in screen px (after touch offset, before snap). */
+  readonly screen: Vec2;
+  /** Finger position for touch (to draw the guide line), otherwise null. */
+  readonly finger: Vec2 | null;
+  readonly touch: boolean;
+}
+
+export interface FrameState {
+  readonly doc: ReadonlyDocument;
+  readonly camera: Camera;
+  readonly viewport: Viewport;
+  readonly preview: readonly Shape[];
+  readonly cursor: CursorState | null;
+  readonly snap: SnapResult | null;
+  readonly showGrid: boolean;
+}
+
+const COLORS = {
+  background: '#1f2329',
+  gridMinor: 'rgba(255,255,255,0.05)',
+  gridMajor: 'rgba(255,255,255,0.11)',
+  axisX: 'rgba(230,80,80,0.55)',
+  axisY: 'rgba(80,200,90,0.55)',
+  preview: '#7fc4ff',
+  cursor: 'rgba(255,255,255,0.75)',
+  snap: '#ffb000',
+  snapText: '#1f2329',
+};
+
+/** Draws a frame onto a 2D canvas. Reads the model; never modifies it. */
+export class CanvasRenderer {
+  private readonly ctx: CanvasRenderingContext2D;
+
+  constructor(private readonly canvas: HTMLCanvasElement) {
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('Canvas 2D not supported');
+    this.ctx = ctx;
+  }
+
+  /** Matches the backing store to CSS size × devicePixelRatio. */
+  resize(vp: Viewport, dpr: number): void {
+    const w = Math.round(vp.width * dpr);
+    const h = Math.round(vp.height * dpr);
+    if (this.canvas.width !== w || this.canvas.height !== h) {
+      this.canvas.width = w;
+      this.canvas.height = h;
+    }
+    this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  draw(f: FrameState): void {
+    const { ctx } = this;
+    ctx.fillStyle = COLORS.background;
+    ctx.fillRect(0, 0, f.viewport.width, f.viewport.height);
+    if (f.showGrid) this.drawGrid(f.camera, f.viewport);
+
+    const view = visibleWorld(f.camera, f.viewport);
+    ctx.lineWidth = 1;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    for (const layer of f.doc.layers()) {
+      if (!layer.visible) continue;
+      ctx.strokeStyle = aciToCss(layer.color);
+      ctx.globalAlpha = layer.locked ? 0.5 : 1;
+      ctx.beginPath();
+      for (const e of f.doc.entities()) {
+        if (e.layerId !== layer.id) continue;
+        if (!bboxIntersects(bboxOfShape(e), view)) continue;
+        this.pathShape(e, f.camera, f.viewport);
+      }
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+
+    if (f.preview.length) {
+      ctx.strokeStyle = COLORS.preview;
+      ctx.setLineDash([6, 4]);
+      ctx.beginPath();
+      for (const s of f.preview) this.pathShape(s, f.camera, f.viewport);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    if (f.cursor) this.drawCursor(f.cursor, f.viewport);
+    if (f.snap) this.drawSnap(f.snap, f.camera, f.viewport);
+  }
+
+  private pathShape(s: Shape, cam: Camera, vp: Viewport): void {
+    for (const p of primitivesOf(s)) this.pathPrimitive(p, cam, vp);
+  }
+
+  private pathPrimitive(p: Primitive, cam: Camera, vp: Viewport): void {
+    const { ctx } = this;
+    switch (p.kind) {
+      case 'line': {
+        const a = worldToScreen(cam, vp, p.p1);
+        const b = worldToScreen(cam, vp, p.p2);
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(b.x, b.y);
+        break;
+      }
+      case 'circle': {
+        const c = worldToScreen(cam, vp, p.center);
+        const r = p.r * cam.scale;
+        ctx.moveTo(c.x + r, c.y);
+        ctx.arc(c.x, c.y, r, 0, Math.PI * 2);
+        break;
+      }
+      case 'arc': {
+        const c = worldToScreen(cam, vp, p.center);
+        const r = p.r * cam.scale;
+        // Y flip: world CCW becomes screen counter-clockwise with negated angles.
+        ctx.moveTo(c.x + r * Math.cos(-p.start), c.y + r * Math.sin(-p.start));
+        ctx.arc(c.x, c.y, r, -p.start, -p.end, true);
+        break;
+      }
+    }
+  }
+
+  private drawGrid(cam: Camera, vp: Viewport): void {
+    const { ctx } = this;
+    const view = visibleWorld(cam, vp);
+    const { minor, major } = gridSteps(cam.scale);
+    const line = (x1: number, y1: number, x2: number, y2: number) => {
+      ctx.moveTo(Math.round(x1) + 0.5, Math.round(y1) + 0.5);
+      ctx.lineTo(Math.round(x2) + 0.5, Math.round(y2) + 0.5);
+    };
+    const pass = (step: number, style: string) => {
+      ctx.strokeStyle = style;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      for (let x = Math.ceil(view.minX / step) * step; x <= view.maxX; x += step) {
+        const s = worldToScreen(cam, vp, vec(x, 0)).x;
+        line(s, 0, s, vp.height);
+      }
+      for (let y = Math.ceil(view.minY / step) * step; y <= view.maxY; y += step) {
+        const s = worldToScreen(cam, vp, vec(0, y)).y;
+        line(0, s, vp.width, s);
+      }
+      ctx.stroke();
+    };
+    pass(minor, COLORS.gridMinor);
+    pass(major, COLORS.gridMajor);
+    const o = worldToScreen(cam, vp, vec(0, 0));
+    ctx.beginPath();
+    ctx.strokeStyle = COLORS.axisX;
+    line(0, o.y, vp.width, o.y);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.strokeStyle = COLORS.axisY;
+    line(o.x, 0, o.x, vp.height);
+    ctx.stroke();
+  }
+
+  private drawCursor(c: CursorState, vp: Viewport): void {
+    const { ctx } = this;
+    const { x, y } = c.screen;
+    ctx.strokeStyle = COLORS.cursor;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    if (c.touch) {
+      const s = 28;
+      ctx.moveTo(x - s, y);
+      ctx.lineTo(x + s, y);
+      ctx.moveTo(x, y - s);
+      ctx.lineTo(x, y + s);
+      ctx.rect(x - 4, y - 4, 8, 8);
+      if (c.finger) {
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.setLineDash([2, 4]);
+        ctx.moveTo(c.finger.x, c.finger.y);
+        ctx.lineTo(x, y + 4);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.beginPath();
+      }
+    } else {
+      ctx.moveTo(0, y + 0.5);
+      ctx.lineTo(vp.width, y + 0.5);
+      ctx.moveTo(x + 0.5, 0);
+      ctx.lineTo(x + 0.5, vp.height);
+      ctx.rect(x - 4.5, y - 4.5, 9, 9);
+    }
+    ctx.stroke();
+  }
+
+  private drawSnap(s: SnapResult, cam: Camera, vp: Viewport): void {
+    const { ctx } = this;
+    const p = worldToScreen(cam, vp, s.point);
+    const r = 7;
+    ctx.strokeStyle = COLORS.snap;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    switch (s.kind) {
+      case 'endpoint':
+        ctx.rect(p.x - r, p.y - r, 2 * r, 2 * r);
+        break;
+      case 'midpoint':
+        ctx.moveTo(p.x, p.y - r);
+        ctx.lineTo(p.x + r, p.y + r);
+        ctx.lineTo(p.x - r, p.y + r);
+        ctx.closePath();
+        break;
+      case 'center':
+        ctx.moveTo(p.x + r, p.y);
+        ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+        break;
+      case 'intersection':
+        ctx.moveTo(p.x - r, p.y - r);
+        ctx.lineTo(p.x + r, p.y + r);
+        ctx.moveTo(p.x + r, p.y - r);
+        ctx.lineTo(p.x - r, p.y + r);
+        break;
+      case 'perpendicular':
+        ctx.moveTo(p.x - r, p.y - r);
+        ctx.lineTo(p.x - r, p.y + r);
+        ctx.lineTo(p.x + r, p.y + r);
+        ctx.moveTo(p.x - r, p.y);
+        ctx.lineTo(p.x, p.y);
+        ctx.lineTo(p.x, p.y + r);
+        break;
+    }
+    ctx.stroke();
+    const label = sk.snap[s.kind];
+    ctx.font = '12px system-ui, sans-serif';
+    const w = ctx.measureText(label).width + 8;
+    const lx = Math.min(p.x + 12, vp.width - w - 2);
+    const ly = Math.max(p.y - 30, 2);
+    ctx.fillStyle = COLORS.snap;
+    ctx.fillRect(lx, ly, w, 18);
+    ctx.fillStyle = COLORS.snapText;
+    ctx.fillText(label, lx + 4, ly + 13);
+  }
+}
