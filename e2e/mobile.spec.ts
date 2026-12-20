@@ -1,49 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
-import { open, state, toPage } from './helpers';
+import { keypad, open, pen, state, toPage, touchSession } from './helpers';
 
 test.beforeEach(async ({ page }) => open(page));
-
-async function keypad(page: Page, text: string) {
-  for (const ch of text) await page.locator(`[data-key="${ch}"]`).tap();
-  await page.locator('[data-key="enter"]').tap();
-}
-
-type TouchPoint = { x: number; y: number; id: number };
-
-/** Raw multi-touch via CDP (Playwright has no multi-finger API). One session per gesture. */
-async function touchSession(page: Page) {
-  const cdp = await page.context().newCDPSession(page);
-  return {
-    send: (type: 'touchStart' | 'touchMove' | 'touchEnd', touchPoints: TouchPoint[]) =>
-      cdp.send('Input.dispatchTouchEvent', { type, touchPoints }),
-    close: () => cdp.detach(),
-  };
-}
-
-/** Emulated active stylus via CDP mouse events with pointerType "pen" (hover = move without button). */
-async function pen(page: Page) {
-  const cdp = await page.context().newCDPSession(page);
-  const ev = (type: 'mouseMoved' | 'mousePressed' | 'mouseReleased', x: number, y: number, pressed: boolean) =>
-    cdp.send('Input.dispatchMouseEvent', {
-      type,
-      x,
-      y,
-      pointerType: 'pen',
-      button: type === 'mouseMoved' ? 'none' : 'left',
-      buttons: pressed ? 1 : 0,
-      clickCount: type === 'mouseMoved' ? 0 : 1,
-      force: pressed ? 0.5 : 0,
-    });
-  return {
-    hover: (x: number, y: number) => ev('mouseMoved', x, y, false),
-    tap: async (x: number, y: number) => {
-      await ev('mouseMoved', x, y, false);
-      await ev('mousePressed', x, y, true);
-      await ev('mouseReleased', x, y, false);
-    },
-    close: () => cdp.detach(),
-  };
-}
 
 async function setMode(page: Page, mode: 'pen' | 'finger') {
   await page.locator('[data-action="settings"]').tap();

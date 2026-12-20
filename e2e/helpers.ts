@@ -12,6 +12,10 @@ export interface DebugState {
   activeTool: string | null;
   inputMode: 'pen' | 'finger';
   snap: { kind: string; point: { x: number; y: number } } | null;
+  selection: string[];
+  pendingKind: string | null;
+  layers: Array<{ id: string; name: string; color: number; visible: boolean; locked: boolean }>;
+  currentLayerId: string;
 }
 
 export async function open(page: Page): Promise<void> {
@@ -40,4 +44,55 @@ export async function command(page: Page, ...entries: string[]): Promise<void> {
     await input.fill(e);
     await input.press('Enter');
   }
+}
+
+export async function keypad(page: Page, text: string) {
+  for (const ch of text) await page.locator(`[data-key="${ch}"]`).tap();
+  await page.locator('[data-key="enter"]').tap();
+}
+
+export type TouchPoint = { x: number; y: number; id: number };
+
+/** Raw multi-touch via CDP (Playwright has no multi-finger API). One session per gesture. */
+export async function touchSession(page: Page) {
+  const cdp = await page.context().newCDPSession(page);
+  return {
+    send: (type: 'touchStart' | 'touchMove' | 'touchEnd', touchPoints: TouchPoint[]) =>
+      cdp.send('Input.dispatchTouchEvent', { type, touchPoints }),
+    close: () => cdp.detach(),
+  };
+}
+
+/** Emulated active stylus via CDP mouse events with pointerType "pen" (hover = move without button). */
+export async function pen(page: Page) {
+  const cdp = await page.context().newCDPSession(page);
+  const ev = (type: 'mouseMoved' | 'mousePressed' | 'mouseReleased', x: number, y: number, pressed: boolean) =>
+    cdp.send('Input.dispatchMouseEvent', {
+      type,
+      x,
+      y,
+      pointerType: 'pen',
+      button: type === 'mouseMoved' ? 'none' : 'left',
+      buttons: pressed ? 1 : 0,
+      clickCount: type === 'mouseMoved' ? 0 : 1,
+      force: pressed ? 0.5 : 0,
+    });
+  return {
+    hover: (x: number, y: number) => ev('mouseMoved', x, y, false),
+    tap: async (x: number, y: number) => {
+      await ev('mouseMoved', x, y, false);
+      await ev('mousePressed', x, y, true);
+      await ev('mouseReleased', x, y, false);
+    },
+    /** Pen down at a, drag in steps to b, lift (selection window outside point prompts). */
+    drag: async (a: Vec, b: Vec, steps = 8) => {
+      await ev('mouseMoved', a.x, a.y, false);
+      await ev('mousePressed', a.x, a.y, true);
+      for (let i = 1; i <= steps; i++) {
+        await ev('mouseMoved', a.x + ((b.x - a.x) * i) / steps, a.y + ((b.y - a.y) * i) / steps, true);
+      }
+      await ev('mouseReleased', b.x, b.y, false);
+    },
+    close: () => cdp.detach(),
+  };
 }

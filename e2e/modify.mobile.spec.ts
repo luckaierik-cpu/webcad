@@ -1,0 +1,107 @@
+import { expect, test, type Page } from '@playwright/test';
+import { keypad, open, pen, state, toPage } from './helpers';
+
+test.beforeEach(async ({ page }) => open(page));
+
+type Poly = { kind: 'polyline'; vertices: { x: number; y: number; bulge: number }[] };
+
+async function cmd(page: Page, ...texts: string[]) {
+  // Typing commands on a phone uses the system keyboard; tests drive the controller like the command line does.
+  for (const t of texts) {
+    await page.evaluate((v) => {
+      const c = window.__webcad!.controller as unknown as { setCommandText(t: string): void; submitCommandLine(): void };
+      c.setCommandText(v);
+      c.submitCommandLine();
+    }, t);
+  }
+}
+
+async function drawing(page: Page) {
+  await cmd(page, 'L', '0,0', '40,0', '', 'L', '0,20', '40,20', '', 'L', '60,-10', '60,40', '', 'ZOOM', 'R');
+}
+
+test('pen drag left → right = window selection; Zmazať erases it', async ({ page }) => {
+  await drawing(page);
+  const p = await pen(page);
+  await p.drag(await toPage(page, { x: -5, y: 25 }), await toPage(page, { x: 45, y: -5 }));
+  await p.close();
+  expect((await state(page)).selection).toHaveLength(2);
+  await page.locator('[data-tool="erase"]').tap();
+  expect((await state(page)).entities).toHaveLength(1);
+});
+
+test('pen drag right → left = crossing selection; "Odobrať" removes with a tap', async ({ page }) => {
+  await drawing(page);
+  const p = await pen(page);
+  await p.drag(await toPage(page, { x: 62, y: 25 }), await toPage(page, { x: 30, y: 15 }));
+  expect((await state(page)).selection).toHaveLength(2);
+  await page.locator('[data-action="remove-mode"]').tap();
+  const onLine = await toPage(page, { x: 60, y: 30 });
+  await p.tap(onLine.x, onLine.y);
+  await p.close();
+  expect((await state(page)).selection).toHaveLength(1);
+  await page.locator('[data-action="clear-selection"]').tap();
+  expect((await state(page)).selection).toHaveLength(0);
+});
+
+test('acceptance: rectangle @100,50 via keypad, ZAOBLI R5 corners with pen tap', async ({ page }) => {
+  await page.locator('[data-tool="rect"]').tap();
+  await keypad(page, '0,0');
+  await keypad(page, '@100,50');
+  await page.locator('[data-tool="fillet"]').tap();
+  await page.locator('[data-option="radius"]').tap();
+  await keypad(page, '5');
+  await page.locator('[data-option="polyline"]').tap();
+  const edge = await toPage(page, { x: 50, y: 0.5 });
+  const p = await pen(page);
+  await p.tap(edge.x, edge.y);
+  await p.close();
+  const e = (await state(page)).entities[0] as unknown as Poly;
+  expect(e.vertices).toHaveLength(8);
+  expect(e.vertices[1]!.x).toBeCloseTo(5, 9);
+  expect(e.vertices[1]!.y).toBeCloseTo(0, 9);
+});
+
+test('layers panel: new layer, current, color, visibility, lock – all undoable', async ({ page }) => {
+  await page.locator('[data-tool="layers"]').tap();
+  const panel = page.getByTestId('layers-panel');
+  await expect(panel).toBeVisible();
+  await page.locator('[data-action="new-layer"]').tap();
+  const row = page.locator('.layer-row').nth(1);
+  await expect(row.locator('[data-action="rename"]')).toHaveValue('Vrstva1');
+  await row.locator('[data-action="current"]').tap();
+  await row.locator('[data-action="color"]').tap();
+  await page.locator('[data-aci="1"]').tap();
+  await row.locator('[data-action="visible"]').tap();
+  await row.locator('[data-action="lock"]').tap();
+  let s = await state(page);
+  const l1 = s.layers[1]!;
+  expect(l1).toMatchObject({ name: 'Vrstva1', color: 1, visible: false, locked: true });
+  expect(s.currentLayerId).toBe(l1.id);
+  // Rename through the field; a duplicate name is rejected.
+  await row.locator('[data-action="rename"]').fill('0');
+  await row.locator('[data-action="rename"]').blur();
+  await expect(page.locator('.sheet-error')).toContainText('už existuje');
+  await row.locator('[data-action="rename"]').fill('Osi');
+  await row.locator('[data-action="rename"]').blur();
+  expect((await state(page)).layers[1]!.name).toBe('Osi');
+  // Every change is one undo step.
+  for (let i = 0; i < 4; i++) await page.locator('[data-tool="undo"]').tap();
+  s = await state(page);
+  expect(s.layers[1]).toMatchObject({ name: 'Vrstva1', color: 7, visible: true, locked: false });
+  // Touch targets ≥ 44 px.
+  for (const a of ['current', 'color', 'visible', 'lock', 'remove']) {
+    const b = (await row.locator(`[data-action="${a}"]`).boundingBox())!;
+    expect(b.width).toBeGreaterThanOrEqual(44);
+    expect(b.height).toBeGreaterThanOrEqual(44);
+  }
+});
+
+test('a layer with objects cannot be deleted; an empty one can', async ({ page }) => {
+  await cmd(page, 'L', '0,0', '10,0', '');
+  await page.locator('[data-tool="layers"]').tap();
+  await expect(page.locator('.layer-row').first().locator('[data-action="remove"]')).toBeDisabled();
+  await page.locator('[data-action="new-layer"]').tap();
+  await page.locator('.layer-row').nth(1).locator('[data-action="remove"]').tap();
+  expect((await state(page)).layers).toHaveLength(1);
+});
