@@ -1,22 +1,29 @@
 import { bboxOfPoints } from '../geometry/bbox';
+import { rectFromCorners } from '../geometry/rect';
 import type { Vec2 } from '../geometry/vec';
+import { AddLayer, RemoveLayer, SetCurrentLayer, UpdateLayer } from '../commands/layerCommands';
 import { UndoStack } from '../commands/undoStack';
 import { CadDocument } from '../model/document';
-import type { Entity } from '../model/entities';
+import type { Entity, EntityId, LayerId } from '../model/entities';
+import { DEFAULT_LAYER_ID, type Layer } from '../model/layer';
+import { entitiesInRect, entityAt, isEditable } from '../model/query';
 import { sk } from '../i18n/sk';
 import type { InputAction, InputMode, KeyCommand, PointerSource } from '../input/actions';
 import { DomInput } from '../input/dom';
 import { APERTURE_PX } from '../input/mapping';
-import { CanvasRenderer, type CursorState } from '../render/canvasRenderer';
+import { CanvasRenderer, type CursorState, type SelectionRect } from '../render/canvasRenderer';
 import { fitBBox, panBy, screenToWorld, zoomAt, type Camera, type Viewport } from '../render/camera';
 import { applyOrtho } from '../snap/ortho';
 import { ALL_SNAP_MODES, findSnap, type SnapKind, type SnapModes, type SnapResult } from '../snap/osnap';
+import { eraseTool } from '../tools/modify';
 import type { InstantCommand } from '../tools/registry';
-import type { PromptOption, ToolDef } from '../tools/types';
+import type { PromptOption, ToolDef, ToolVars } from '../tools/types';
 import { Store } from './store';
 import { ToolRunner } from './toolRunner';
 
 const HISTORY_LIMIT = 100;
+/** Maximum layer name length (kept DXF R12 friendly). */
+export const LAYER_NAME_MAX = 31;
 const SETTINGS_KEY = 'webcad.settings.v1';
 
 interface Settings {
@@ -50,6 +57,14 @@ export interface UiState {
   readonly inputMode: InputMode;
   /** Label of the last started tool (for "repeat" in the context menu). */
   readonly lastToolLabel: string | null;
+  readonly selectionCount: number;
+  /** Picks select objects (idle or at a "Vyberte objekty" prompt). */
+  readonly selecting: boolean;
+  /** "Odobrať" toggle: picks and windows remove from the selection (touch alternative to Shift). */
+  readonly removeMode: boolean;
+  readonly layersOpen: boolean;
+  readonly layers: readonly Layer[];
+  readonly currentLayerId: LayerId;
 }
 
 /** Wires document, undo stack, tool runner, snapping, camera and renderer together. */
@@ -71,6 +86,16 @@ export class AppController {
   private cursorSource: PointerSource = 'mouse';
   private snap: SnapResult | null = null;
   private effective: Vec2 | null = null;
+  /** Selection set (pre-selection when idle, gathered objects during "Vyberte objekty"). */
+  private selection = new Set<EntityId>();
+  /** Entities a running tool works on. */
+  private highlighted = new Set<EntityId>();
+  /** First corner of a click-click selection window (world). */
+  private windowStart: Vec2 | null = null;
+  /** Start of a pen/finger drag (screen) while selecting. */
+  private dragFrom: Vec2 | null = null;
+  private hoverId: EntityId | null = null;
+  private readonly vars: ToolVars = { offsetDist: null, filletRadius: 0 };
 
   constructor(isTouch: boolean) {
     this.store = new Store<UiState>({
@@ -89,16 +114,34 @@ export class AppController {
       systemKeyboard: false,
       inputMode: loadSettings().inputMode,
       lastToolLabel: null,
+      selectionCount: 0,
+      selecting: true,
+      removeMode: false,
+      layersOpen: false,
+      layers: this.doc.layers(),
+      currentLayerId: this.doc.currentLayerId,
     });
     this.runner = new ToolRunner({
       doc: this.doc,
       undoStack: this.undoStack,
       view: { zoomExtents: () => this.zoomExtents(), zoomWindow: (a, b) => this.zoomWindow(a, b) },
+      vars: this.vars,
       message: (t) => this.message(t),
       instant: (c) => this.instant(c),
       changed: () => this.syncRunner(),
+      takePreselection: () => {
+        const ids = [...this.selection].filter((id) => this.isSelectable(id));
+        this.setSelection([]);
+        return ids;
+      },
+      currentSelection: () => [...this.selection].filter((id) => this.isSelectable(id)),
+      clearSelection: () => this.setSelection([]),
+      setHighlight: (ids) => {
+        this.highlighted = new Set(ids);
+        this.requestRender();
+      },
     });
-    this.doc.subscribe(() => this.requestRender());
+    this.doc.subscribe(() => this.onDocChanged());
     this.undoStack.subscribe(() =>
       this.store.set({ canUndo: this.undoStack.canUndo, canRedo: this.undoStack.canRedo }),
     );
@@ -137,9 +180,11 @@ export class AppController {
       case 'aim':
         this.cursorSource = a.source;
         this.cursor = { screen: a.screen, finger: a.finger, touch: a.source === 'touch' };
+        this.dragFrom = this.isSelecting() ? a.dragFrom : null;
         return this.requestRender();
       case 'pick':
-        return this.pick(a.screen, a.source);
+        this.dragFrom = null;
+        return this.pick(a.screen, a.source, a.from, a.shift);
       case 'leave':
         this.cursor = null;
         return this.requestRender();
@@ -170,6 +215,8 @@ export class AppController {
         return this.escape();
       case 'enter':
         return this.submitCommandLine();
+      case 'erase':
+        return this.eraseSelection();
     }
   }
 
@@ -213,7 +260,29 @@ export class AppController {
 
   escape(): void {
     this.store.set({ commandText: '' });
+    if (this.windowStart || this.dragFrom) {
+      this.windowStart = null;
+      this.dragFrom = null;
+      this.requestRender();
+      return;
+    }
     if (this.runner.activeTool) this.runner.cancel();
+    else if (this.selection.size) this.setSelection([]);
+  }
+
+  /** Delete key / erase with a pre-selection. */
+  eraseSelection(): void {
+    if (this.runner.activeTool) return;
+    if (!this.selection.size) return this.message(sk.messages.nothingSelected);
+    this.runner.start(eraseTool);
+  }
+
+  clearSelection(): void {
+    this.setSelection([]);
+  }
+
+  setRemoveMode(on: boolean): void {
+    this.store.set({ removeMode: on });
   }
 
   instant(cmd: InstantCommand): void {
@@ -226,7 +295,91 @@ export class AppController {
         return this.toggleOrtho();
       case 'osnap':
         return this.toggleSnap();
+      case 'layers':
+        return this.setLayersOpen(true);
     }
+  }
+
+  // ---- layers (all changes are undoable document commands) ----
+  setLayersOpen(open: boolean): void {
+    this.store.set({ layersOpen: open });
+  }
+
+  /** Validates a layer name; returns an error message or null. */
+  validateLayerName(name: string, exceptId: LayerId | null): string | null {
+    const n = name.trim();
+    if (!n) return sk.messages.layerNameEmpty;
+    if (n.length > LAYER_NAME_MAX) return sk.messages.layerNameTooLong;
+    const lower = n.toLocaleLowerCase('sk');
+    if (this.doc.layers().some((l) => l.id !== exceptId && l.name.toLocaleLowerCase('sk') === lower)) {
+      return sk.messages.layerNameExists(n);
+    }
+    return null;
+  }
+
+  addLayer(): LayerId {
+    let i = 1;
+    while (this.validateLayerName(sk.layers.defaultName(i), null)) i++;
+    const layer: Layer = {
+      id: this.doc.allocLayerId(),
+      name: sk.layers.defaultName(i),
+      color: 7,
+      visible: true,
+      locked: false,
+    };
+    this.undoStack.execute(new AddLayer(layer, sk.layers.newLayer));
+    return layer.id;
+  }
+
+  /** Renames a layer; returns an error message (also written to the history) or null. */
+  renameLayer(id: LayerId, name: string): string | null {
+    const layer = this.doc.layer(id);
+    if (!layer) return null;
+    if (id === DEFAULT_LAYER_ID) return this.layerError(sk.messages.layerZero);
+    const err = this.validateLayerName(name, id);
+    if (err) return this.layerError(err);
+    if (layer.name !== name.trim()) this.updateLayer(layer, { name: name.trim() });
+    return null;
+  }
+
+  setLayerColor(id: LayerId, color: number): void {
+    const layer = this.doc.layer(id);
+    if (layer && layer.color !== color && color >= 1 && color <= 255) this.updateLayer(layer, { color });
+  }
+
+  toggleLayerVisible(id: LayerId): void {
+    const layer = this.doc.layer(id);
+    if (layer) this.updateLayer(layer, { visible: !layer.visible });
+  }
+
+  toggleLayerLocked(id: LayerId): void {
+    const layer = this.doc.layer(id);
+    if (layer) this.updateLayer(layer, { locked: !layer.locked });
+  }
+
+  setCurrentLayer(id: LayerId): void {
+    if (this.doc.currentLayerId !== id && this.doc.layer(id)) {
+      this.undoStack.execute(new SetCurrentLayer(id, sk.layers.isCurrent));
+    }
+  }
+
+  removeLayer(id: LayerId): string | null {
+    const layer = this.doc.layer(id);
+    if (!layer) return null;
+    if (id === DEFAULT_LAYER_ID) return this.layerError(sk.messages.layerZero);
+    if (id === this.doc.currentLayerId) return this.layerError(sk.messages.layerIsCurrent);
+    for (const e of this.doc.entities()) if (e.layerId === id) return this.layerError(sk.messages.layerNotEmpty);
+    this.undoStack.execute(new RemoveLayer(layer, sk.layers.remove));
+    return null;
+  }
+
+  private updateLayer(layer: Layer, patch: Partial<Omit<Layer, 'id'>>): void {
+    this.undoStack.execute(new UpdateLayer(layer, { ...layer, ...patch }, sk.tools.layers));
+  }
+
+  private layerError(msg: string): string {
+    this.message(msg);
+    return msg;
   }
 
   undo(): void {
@@ -287,6 +440,10 @@ export class AppController {
       activeTool: this.runner.activeTool?.id ?? null,
       inputMode: this.store.get().inputMode,
       snap: this.snap,
+      selection: [...this.selection],
+      pendingKind: this.runner.pendingKind,
+      layers: this.doc.layers(),
+      currentLayerId: this.doc.currentLayerId,
     };
   }
 
@@ -297,13 +454,50 @@ export class AppController {
   }
 
   private syncRunner(): void {
+    const wasActive = this.store.get().activeToolId !== null;
+    const active = this.runner.activeTool;
+    // AutoCAD clears the selection when a command ends.
+    if (wasActive && !active && this.selection.size) this.selection = new Set();
+    if (!this.isSelecting()) this.windowStart = null;
     this.store.set({
-      prompt: this.runner.promptText,
+      prompt: this.promptText(),
       options: this.runner.options,
-      activeToolId: this.runner.activeTool?.id ?? null,
+      activeToolId: active?.id ?? null,
       lastToolLabel: this.runner.lastToolLabel,
+      selectionCount: this.selection.size,
+      selecting: this.isSelecting(),
     });
     this.requestRender();
+  }
+
+  private promptText(): string {
+    if (!this.runner.activeTool && this.selection.size) return sk.prompts.commandWithSelection(this.selection.size);
+    return this.runner.promptText;
+  }
+
+  private onDocChanged(): void {
+    // Drop selected entities that were deleted or became unselectable (hidden/locked layer).
+    const keep = [...this.selection].filter((id) => this.isSelectable(id));
+    if (keep.length !== this.selection.size) this.setSelection(keep);
+    this.store.set({ layers: this.doc.layers(), currentLayerId: this.doc.currentLayerId });
+    this.requestRender();
+  }
+
+  private isSelectable(id: EntityId): boolean {
+    const e = this.doc.entity(id);
+    return !!e && isEditable(this.doc, e);
+  }
+
+  private setSelection(ids: Iterable<EntityId>): void {
+    this.selection = new Set(ids);
+    this.store.set({ selectionCount: this.selection.size, prompt: this.promptText() });
+    this.requestRender();
+  }
+
+  /** True when picks select objects: idle, or at a "Vyberte objekty" prompt. */
+  private isSelecting(): boolean {
+    const k = this.runner.pendingKind;
+    return k === 'selection' || (!this.runner.activeTool && k === null);
   }
 
   private setCamera(c: Camera): void {
@@ -311,16 +505,73 @@ export class AppController {
     this.requestRender();
   }
 
-  private pick(screen: Vec2, source: PointerSource): void {
+  private pick(screen: Vec2, source: PointerSource, from: Vec2 | null, shift: boolean): void {
     this.cursorSource = source;
-    const { point } = this.resolvePoint(screen, source);
     if (source === 'touch') {
       // Hide the touch cursor after the point is confirmed.
       this.cursor = null;
       this.snap = null;
     }
-    this.runner.submitPoint(point);
+    const kind = this.runner.pendingKind;
+    if (this.runner.wantsPoint) {
+      this.runner.submitPoint(this.resolvePoint(screen, source).point);
+    } else if (kind === 'entity') {
+      const world = screenToWorld(this.camera, this.viewport, screen);
+      const filter = this.runner.entityFilter ?? undefined;
+      const hit = entityAt(this.doc, world, this.aperture(source), filter);
+      if (hit) this.runner.submitEntity(hit.id, world);
+      else this.message(sk.messages.noObjectHere);
+    } else if (this.isSelecting()) {
+      this.selectPick(screen, source, from, shift || this.store.get().removeMode);
+    }
     this.requestRender();
+  }
+
+  private aperture(source: PointerSource): number {
+    return APERTURE_PX[source] / this.camera.scale;
+  }
+
+  /** Tap = add/remove one object; empty spot = window corner; drag = window from its start. */
+  private selectPick(screen: Vec2, source: PointerSource, from: Vec2 | null, remove: boolean): void {
+    const world = screenToWorld(this.camera, this.viewport, screen);
+    if (from) {
+      this.windowStart = null;
+      return this.applyWindow(screenToWorld(this.camera, this.viewport, from), world, remove);
+    }
+    if (this.windowStart) {
+      const start = this.windowStart;
+      this.windowStart = null;
+      return this.applyWindow(start, world, remove);
+    }
+    const hit = entityAt(this.doc, world, this.aperture(source));
+    if (hit) return this.changeSelection([hit.id], remove);
+    this.windowStart = world;
+  }
+
+  /** Left → right = window (fully inside); right → left = crossing (inside or touching). */
+  private applyWindow(a: Vec2, b: Vec2, remove: boolean): void {
+    const ids = entitiesInRect(this.doc, rectFromCorners(a, b), b.x < a.x);
+    this.changeSelection(ids, remove);
+  }
+
+  private changeSelection(ids: readonly EntityId[], remove: boolean): void {
+    const next = new Set(this.selection);
+    for (const id of ids) {
+      if (remove) next.delete(id);
+      else next.add(id);
+    }
+    this.setSelection(next);
+  }
+
+  private currentSelectionRect(): SelectionRect | null {
+    const end = this.cursor?.screen;
+    if (!end) return null;
+    const a = this.dragFrom
+      ? screenToWorld(this.camera, this.viewport, this.dragFrom)
+      : this.windowStart;
+    if (!a) return null;
+    const b = screenToWorld(this.camera, this.viewport, end);
+    return { a, b, crossing: b.x < a.x };
   }
 
   /** Applies object snap (priority) and ortho to a screen position. */
@@ -349,12 +600,23 @@ export class AppController {
       this.effective = null;
       this.snap = null;
       this.runner.cursor = null;
+      this.hoverId = null;
       return;
     }
     const r = this.resolvePoint(this.cursor.screen, this.cursorSource);
     this.effective = r.point;
     this.snap = r.snap;
     this.runner.cursor = r.point;
+    const entityPrompt = this.runner.pendingKind === 'entity';
+    this.hoverId =
+      (entityPrompt || this.isSelecting()) && !this.dragFrom && !this.windowStart
+        ? (entityAt(
+            this.doc,
+            screenToWorld(this.camera, this.viewport, this.cursor.screen),
+            this.aperture(this.cursorSource),
+            this.runner.entityFilter ?? undefined,
+          )?.id ?? null)
+        : null;
   }
 
   requestRender(): void {
@@ -374,6 +636,10 @@ export class AppController {
         cursor: this.cursor,
         snap: this.snap,
         showGrid: true,
+        selected: this.selection,
+        highlighted: this.highlighted,
+        hover: this.hoverId,
+        selectionRect: this.currentSelectionRect(),
       });
     });
   }

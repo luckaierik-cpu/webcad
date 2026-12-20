@@ -1,18 +1,46 @@
 import { normalizeName } from '../util/text';
 import { arcTool, circleTool, lineTool, plineTool, rectTool } from './draw';
 import type { ToolDef } from './types';
+import {
+  copyTool,
+  eraseTool,
+  extendTool,
+  filletTool,
+  mirrorTool,
+  moveTool,
+  offsetTool,
+  rotateTool,
+  trimTool,
+} from './modify';
 import { zoomTool } from './view';
 
-export const TOOLS: readonly ToolDef[] = [lineTool, plineTool, rectTool, circleTool, arcTool, zoomTool];
+export const TOOLS: readonly ToolDef[] = [
+  lineTool,
+  plineTool,
+  rectTool,
+  circleTool,
+  arcTool,
+  zoomTool,
+  eraseTool,
+  moveTool,
+  copyTool,
+  rotateTool,
+  mirrorTool,
+  offsetTool,
+  trimTool,
+  extendTool,
+  filletTool,
+];
 
 /** Instant (non-interactive) commands handled by the application controller. */
-export type InstantCommand = 'undo' | 'redo' | 'ortho' | 'osnap';
+export type InstantCommand = 'undo' | 'redo' | 'ortho' | 'osnap' | 'layers';
 
 export const INSTANT_COMMANDS: Readonly<Record<InstantCommand, readonly string[]>> = {
   undo: ['SPAT', 'UNDO', 'U'],
   redo: ['ZNOVU', 'REDO'],
   ortho: ['ORTO', 'ORTHO'],
   osnap: ['UCHOP', 'OSNAP', 'OS'],
+  layers: ['VRSTVA', 'LAYER', 'LA'],
 };
 
 export type CommandLookup = { kind: 'tool'; tool: ToolDef } | { kind: 'instant'; command: InstantCommand } | null;

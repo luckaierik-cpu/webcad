@@ -3,8 +3,9 @@ import { arcEndPoint, arcMidPoint, arcStartPoint } from '../geometry/arc';
 import { vec } from '../geometry/vec';
 import { UndoStack } from '../commands/undoStack';
 import { CadDocument } from '../model/document';
-import type { Entity } from '../model/entities';
+import type { Entity, EntityId } from '../model/entities';
 import type { InstantCommand } from '../tools/registry';
+import type { ToolVars } from '../tools/types';
 import { formatPrompt, matchOption, ToolRunner } from './toolRunner';
 
 const tick = () => new Promise((r) => setTimeout(r, 0));
@@ -15,13 +16,30 @@ function setup() {
   const messages: string[] = [];
   const instants: InstantCommand[] = [];
   const zooms: string[] = [];
+  const vars: ToolVars = { offsetDist: null, filletRadius: 0 };
+  /** Selection set: tests put ids here to simulate picks / pre-selection. */
+  const selection = { pre: [] as EntityId[], current: [] as EntityId[] };
+  let highlighted: readonly EntityId[] = [];
   const runner = new ToolRunner({
     doc,
     undoStack,
     view: { zoomExtents: () => zooms.push('extents'), zoomWindow: () => zooms.push('window') },
+    vars,
     message: (t) => messages.push(t),
     instant: (c) => instants.push(c),
     changed: () => {},
+    takePreselection: () => {
+      const p = selection.pre;
+      selection.pre = [];
+      return p;
+    },
+    currentSelection: () => selection.current,
+    clearSelection: () => {
+      selection.current = [];
+    },
+    setHighlight: (ids) => {
+      highlighted = ids;
+    },
   });
   /** Submits each input and lets the tool advance. */
   const type = async (...inputs: string[]) => {
@@ -31,7 +49,25 @@ function setup() {
     }
   };
   const entities = () => [...doc.entities()] as Entity[];
-  return { doc, undoStack, runner, messages, instants, zooms, type, entities };
+  /** Picks an entity at a point for a pending entity prompt. */
+  const pickEntity = async (id: EntityId, x: number, y: number) => {
+    runner.submitEntity(id, vec(x, y));
+    await tick();
+  };
+  return {
+    doc,
+    undoStack,
+    runner,
+    messages,
+    instants,
+    zooms,
+    type,
+    entities,
+    vars,
+    selection,
+    pickEntity,
+    highlighted: () => highlighted,
+  };
 }
 
 describe('formatPrompt / matchOption', () => {
@@ -179,5 +215,200 @@ describe('ToolRunner commands', () => {
     expect(s.entities()).toHaveLength(0);
     s.undoStack.redo();
     expect(s.entities()).toHaveLength(1);
+  });
+});
+
+describe('modify tools (scripted)', () => {
+  /** Draws lines through the command line and returns their ids. */
+  async function lines(t: ReturnType<typeof setup>, ...segs: [string, string][]) {
+    for (const [a, b] of segs) await t.type('CIARA', a, b, '');
+    return t.entities().map((e) => e.id);
+  }
+
+  it('ZMAZAT uses the selection gathered at the prompt; Enter confirms', async () => {
+    const t = setup();
+    const [a, b] = await lines(t, ['0,0', '10,0'], ['0,5', '10,5']);
+    await t.type('ZMAZAT');
+    expect(t.runner.pendingKind).toBe('selection');
+    t.selection.current = [a!];
+    await t.type('');
+    expect(t.entities().map((e) => e.id)).toEqual([b]);
+    t.undoStack.undo();
+    expect(t.entities()).toHaveLength(2);
+  });
+
+  it('pre-selection is used immediately (no prompt)', async () => {
+    const t = setup();
+    const ids = await lines(t, ['0,0', '10,0'], ['0,5', '10,5']);
+    t.selection.pre = ids;
+    await t.type('E');
+    expect(t.entities()).toHaveLength(0);
+  });
+
+  it('Enter with an empty selection ends the command', async () => {
+    const t = setup();
+    await lines(t, ['0,0', '10,0']);
+    await t.type('ZMAZAT', '');
+    expect(t.runner.activeTool).toBeNull();
+    expect(t.entities()).toHaveLength(1);
+  });
+
+  it('POSUN keeps ids and moves by base → second point; highlight is cleared afterwards', async () => {
+    const t = setup();
+    const [a] = await lines(t, ['0,0', '10,0']);
+    t.selection.pre = [a!];
+    await t.type('POSUN', '0,0');
+    expect(t.highlighted()).toEqual([a]);
+    await t.type('@5,5');
+    const [e] = t.entities();
+    expect(e).toMatchObject({ id: a, kind: 'line', p1: { x: 5, y: 5 }, p2: { x: 15, y: 5 } });
+    expect(t.highlighted()).toEqual([]);
+  });
+
+  it('KOPIA repeats until Enter', async () => {
+    const t = setup();
+    const [a] = await lines(t, ['0,0', '10,0']);
+    t.selection.pre = [a!];
+    await t.type('CO', '0,0', '0,10', '0,20', '');
+    expect(t.entities()).toHaveLength(3);
+    expect(t.runner.activeTool).toBeNull();
+  });
+
+  it('OTOC with a typed angle in degrees', async () => {
+    const t = setup();
+    const [a] = await lines(t, ['0,0', '10,0']);
+    t.selection.pre = [a!];
+    await t.type('OTOC', '0,0', '90');
+    const e = t.entities()[0]!;
+    if (e.kind !== 'line') throw new Error();
+    expect(e.p2.x).toBeCloseTo(0, 9);
+    expect(e.p2.y).toBeCloseTo(10, 9);
+  });
+
+  it('ZRKADLI keeps the source by default (Enter = Nie) and erases it with Áno', async () => {
+    const t = setup();
+    const [a] = await lines(t, ['1,0', '5,0']);
+    t.selection.pre = [a!];
+    await t.type('ZRKADLI', '0,-5', '0,5', '');
+    expect(t.entities()).toHaveLength(2);
+    t.selection.pre = [a!];
+    await t.type('MI', '0,-5', '0,5', 'A');
+    expect(t.entities()).toHaveLength(2); // source replaced by its mirror image
+    expect(t.entities().find((e) => e.id === a)).toMatchObject({ p1: { x: -1, y: 0 } });
+  });
+
+  it('ODSAD: distance, object, side; the distance is remembered', async () => {
+    const t = setup();
+    const [a] = await lines(t, ['0,0', '10,0']);
+    await t.type('ODSAD', '2');
+    await t.pickEntity(a!, 5, 0);
+    await t.type('5,1', '');
+    const off = t.entities().find((e) => e.id !== a);
+    expect(off).toMatchObject({ kind: 'line', p1: { x: 0, y: 2 }, p2: { x: 10, y: 2 } });
+    expect(t.vars.offsetDist).toBe(2);
+  });
+
+  it('ODSAD of a circle inward by more than its radius reports an error and adds nothing', async () => {
+    const t = setup();
+    await t.type('KRUZNICA', '0,0', '3');
+    const [c] = t.entities();
+    await t.type('O', '5');
+    await t.pickEntity(c!.id, 3, 0);
+    await t.type('0.5,0');
+    expect(t.entities()).toHaveLength(1);
+    expect(t.messages.at(-1)).toMatch(/Odsadenie nie je možné/);
+  });
+
+  it('ORIEZNI cuts at the picked side and supports Späť', async () => {
+    const t = setup();
+    const [h] = await lines(t, ['0,0', '10,0'], ['5,-5', '5,5']);
+    await t.type('ORIEZNI');
+    await t.pickEntity(h!, 8, 0);
+    expect(t.entities().some((e) => e.kind === 'line' && e.p1.x === 0 && e.p2.x === 5)).toBe(true);
+    await t.type('S'); // Späť
+    expect(t.entities().find((e) => e.id === h)).toBeDefined();
+    await t.type('');
+    expect(t.runner.activeTool).toBeNull();
+  });
+
+  it('PREDLZ extends to the boundary', async () => {
+    const t = setup();
+    const [l] = await lines(t, ['0,0', '5,0'], ['8,-5', '8,5']);
+    await t.type('PREDLZ');
+    await t.pickEntity(l!, 4, 0);
+    await t.type('');
+    expect(t.entities().find((e) => e.id === l)).toMatchObject({ p2: { x: 8, y: 0 } });
+  });
+
+  it('ZAOBLI R5 on a rectangle via Polomer + Lomená čiara (acceptance scenario)', async () => {
+    const t = setup();
+    await t.type('OBDLZNIK', '0,0', '@100,50');
+    const [r] = t.entities();
+    await t.type('ZAOBLI', 'R', '5', 'P');
+    await t.pickEntity(r!.id, 50, 0);
+    const e = t.entities()[0]!;
+    if (e.kind !== 'polyline') throw new Error();
+    expect(e.vertices).toHaveLength(8);
+    expect(e.vertices.filter((v) => v.bulge !== 0)).toHaveLength(4);
+    expect(t.vars.filletRadius).toBe(5);
+    expect(t.messages.at(-1)).toBe('Zaoblené rohy: 4');
+  });
+
+  it('ZAOBLI two lines with R0 makes a sharp corner (one undo step)', async () => {
+    const t = setup();
+    const [a, b] = await lines(t, ['0,0', '8,0'], ['10,2', '10,10']);
+    await t.type('F');
+    await t.pickEntity(a!, 2, 0);
+    await t.pickEntity(b!, 10, 8);
+    expect(t.entities().find((e) => e.id === a)).toMatchObject({ p2: { x: 10, y: 0 } });
+    expect(t.entities().find((e) => e.id === b)).toMatchObject({ p1: { x: 10, y: 0 } });
+    t.undoStack.undo();
+    expect(t.entities().find((e) => e.id === a)).toMatchObject({ p2: { x: 8, y: 0 } });
+  });
+
+  it('ZAOBLI two parallel lines adds a semicircle', async () => {
+    const t = setup();
+    const [a, b] = await lines(t, ['0,0', '10,0'], ['0,4', '10,4']);
+    await t.type('F');
+    await t.pickEntity(a!, 9, 0);
+    await t.pickEntity(b!, 9, 4);
+    const arc = t.entities().find((e) => e.kind === 'arc');
+    expect(arc).toMatchObject({ r: 2, center: { x: 10, y: 2 } });
+  });
+
+  it('ZAOBLI adjacent segments of one polyline rounds the shared vertex', async () => {
+    const t = setup();
+    await t.type('OBDLZNIK', '0,0', '@100,50');
+    const [r] = t.entities();
+    t.vars.filletRadius = 5;
+    await t.type('F');
+    await t.pickEntity(r!.id, 50, 0);
+    await t.pickEntity(r!.id, 100, 25);
+    const e = t.entities()[0]!;
+    if (e.kind !== 'polyline') throw new Error();
+    expect(e.vertices).toHaveLength(5);
+  });
+
+  it('ZAOBLI a line with a circle reports unsupported', async () => {
+    const t = setup();
+    const [a] = await lines(t, ['0,0', '10,0']);
+    await t.type('KRUZNICA', '20,0', '3');
+    const c = t.entities().find((e) => e.kind === 'circle')!;
+    await t.type('F');
+    await t.pickEntity(a!, 5, 0);
+    await t.pickEntity(c.id, 23, 0);
+    expect(t.messages.at(-1)).toMatch(/nemožno zaobliť/);
+  });
+
+  it('getDistance without a base takes two points', async () => {
+    const t = setup();
+    await t.type('ZAOBLI', 'R', '0,0', '3,4');
+    expect(t.vars.filletRadius).toBe(5);
+  });
+
+  it('VRSTVA is an instant command', async () => {
+    const t = setup();
+    await t.type('LA');
+    expect(t.instants).toEqual(['layers']);
   });
 });

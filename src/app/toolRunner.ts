@@ -1,9 +1,11 @@
-import { distance, normalize, add, scale, type Vec2 } from '../geometry/vec';
+import { angleOf, degToRad } from '../geometry/angle';
+import { distance, normalize, add, scale, sub, type Vec2 } from '../geometry/vec';
+import { EPS_POINT } from '../geometry/tolerance';
 import type { Shape } from '../geometry/shapes';
 import type { DocCommand } from '../commands/command';
 import type { UndoStack } from '../commands/undoStack';
 import type { ReadonlyDocument } from '../model/document';
-import type { EntityId, LayerId } from '../model/entities';
+import type { Entity, EntityId, LayerId } from '../model/entities';
 import { sk } from '../i18n/sk';
 import { parseCoordinate, parseNumber, resolveCoordinate } from '../input/parse';
 import { normalizeName } from '../util/text';
@@ -11,13 +13,22 @@ import { lookupCommand, type InstantCommand } from '../tools/registry';
 import { optionShortcut } from '../tools/options';
 import {
   CancelError,
+  type AngleRequest,
+  type AngleResult,
+  type ChoiceRequest,
+  type ChoiceResult,
   type DistanceRequest,
   type DistanceResult,
+  type EntityRequest,
+  type EntityResult,
   type PointRequest,
   type PointResult,
   type PromptOption,
+  type SelectionRequest,
+  type SelectionResult,
   type ToolContext,
   type ToolDef,
+  type ToolVars,
   type ViewControl,
 } from '../tools/types';
 
@@ -25,15 +36,30 @@ export interface RunnerHost {
   readonly doc: ReadonlyDocument;
   readonly undoStack: UndoStack;
   readonly view: ViewControl;
+  readonly vars: ToolVars;
   message(text: string): void;
   instant(cmd: InstantCommand): void;
   /** Called whenever prompt, options or active tool change. */
   changed(): void;
+  /** Returns and clears the selection made before the command (empty if none). */
+  takePreselection(): EntityId[];
+  /** Selection collected while a selection prompt is pending. */
+  currentSelection(): EntityId[];
+  clearSelection(): void;
+  setHighlight(ids: readonly EntityId[]): void;
 }
 
+type Settle<R> = { resolve: (r: R) => void; reject: (e: unknown) => void };
+
 type Pending =
-  | { kind: 'point'; req: PointRequest; resolve: (r: PointResult) => void; reject: (e: unknown) => void }
-  | { kind: 'distance'; req: DistanceRequest; resolve: (r: DistanceResult) => void; reject: (e: unknown) => void };
+  | ({ kind: 'point'; req: PointRequest } & Settle<PointResult>)
+  | ({ kind: 'distance'; req: DistanceRequest; first: Vec2 | null } & Settle<DistanceResult>)
+  | ({ kind: 'angle'; req: AngleRequest } & Settle<AngleResult>)
+  | ({ kind: 'selection'; req: SelectionRequest } & Settle<SelectionResult>)
+  | ({ kind: 'entity'; req: EntityRequest } & Settle<EntityResult>)
+  | ({ kind: 'choice'; req: ChoiceRequest } & Settle<ChoiceResult>);
+
+export type PendingKind = Pending['kind'];
 
 /** Formats a prompt AutoCAD-style: "Ďalší bod alebo [Zavrieť/Späť]:". */
 export function formatPrompt(text: string, options: readonly PromptOption[] = []): string {
@@ -53,8 +79,8 @@ export function matchOption(text: string, options: readonly PromptOption[]): Pro
 }
 
 /**
- * Runs interactive tools and routes user input (command line text, picked points, Esc) to the
- * pending prompt. Implements ToolContext for the active tool. No DOM dependencies.
+ * Runs interactive tools and routes user input (command line text, picked points, picked entities,
+ * Esc) to the pending prompt. Implements ToolContext for the active tool. No DOM dependencies.
  */
 export class ToolRunner implements ToolContext {
   private pending: Pending | null = null;
@@ -77,11 +103,34 @@ export class ToolRunner implements ToolContext {
   get view(): ViewControl {
     return this.host.view;
   }
+  get vars(): ToolVars {
+    return this.host.vars;
+  }
   getPoint(req: PointRequest): Promise<PointResult> {
     return new Promise((resolve, reject) => this.setPending({ kind: 'point', req, resolve, reject }));
   }
   getDistance(req: DistanceRequest): Promise<DistanceResult> {
-    return new Promise((resolve, reject) => this.setPending({ kind: 'distance', req, resolve, reject }));
+    return new Promise((resolve, reject) => this.setPending({ kind: 'distance', req, first: null, resolve, reject }));
+  }
+  getAngle(req: AngleRequest): Promise<AngleResult> {
+    return new Promise((resolve, reject) => this.setPending({ kind: 'angle', req, resolve, reject }));
+  }
+  getSelection(req: SelectionRequest): Promise<SelectionResult> {
+    const pre = this.host.takePreselection();
+    if (pre.length > 0) {
+      this.host.message(`${formatPrompt(req.prompt)} ${sk.messages.selectedCount(pre.length)}`);
+      return Promise.resolve({ type: 'selection', ids: pre });
+    }
+    return new Promise((resolve, reject) => this.setPending({ kind: 'selection', req, resolve, reject }));
+  }
+  getEntity(req: EntityRequest): Promise<EntityResult> {
+    return new Promise((resolve, reject) => this.setPending({ kind: 'entity', req, resolve, reject }));
+  }
+  getChoice(req: ChoiceRequest): Promise<ChoiceResult> {
+    return new Promise((resolve, reject) => this.setPending({ kind: 'choice', req, resolve, reject }));
+  }
+  highlight(ids: readonly EntityId[]): void {
+    this.host.setHighlight(ids);
   }
   execute(cmd: DocCommand): void {
     this.host.undoStack.execute(cmd);
@@ -109,21 +158,41 @@ export class ToolRunner implements ToolContext {
   get lastPoint(): Vec2 | null {
     return this.lastPointValue;
   }
+  get pendingKind(): PendingKind | null {
+    return this.pending?.kind ?? null;
+  }
   get promptText(): string {
-    return this.pending ? formatPrompt(this.pending.req.prompt, this.pending.req.options) : sk.prompts.command;
+    const p = this.pending;
+    if (!p) return sk.prompts.command;
+    if (p.kind === 'distance' && p.first) return formatPrompt(sk.prompts.secondPoint);
+    return formatPrompt(p.req.prompt, 'options' in p.req ? p.req.options : undefined);
   }
   get options(): readonly PromptOption[] {
-    return this.pending?.req.options ?? [];
+    const p = this.pending;
+    return p && 'options' in p.req ? (p.req.options ?? []) : [];
   }
   /** Base point of the pending prompt (for ortho, perpendicular snap, rubber band). */
   get base(): Vec2 | null {
-    return this.pending?.req.base ?? null;
+    const p = this.pending;
+    if (!p) return null;
+    if (p.kind === 'point' || p.kind === 'angle') return p.req.base ?? null;
+    if (p.kind === 'distance') return p.req.base ?? p.first;
+    return null;
   }
+  /** True when a pick on the canvas means a coordinate (snap and ortho apply). */
   get wantsPoint(): boolean {
-    return this.pending !== null;
+    const k = this.pending?.kind;
+    return k === 'point' || k === 'distance' || k === 'angle';
+  }
+  /** Entity filter of a pending entity prompt. */
+  get entityFilter(): ((e: Entity) => boolean) | null {
+    const p = this.pending;
+    return p?.kind === 'entity' ? (p.req.filter ?? (() => true)) : null;
   }
   preview(cursor: Vec2): readonly Shape[] {
-    return this.pending?.req.preview?.(cursor) ?? [];
+    const p = this.pending;
+    if (!p || !('preview' in p.req)) return [];
+    return p.req.preview?.(cursor) ?? [];
   }
 
   // ---- input ----
@@ -147,6 +216,7 @@ export class ToolRunner implements ToolContext {
         if (token !== this.runToken) return;
         this.active = null;
         this.pending = null;
+        this.host.setHighlight([]);
         this.host.changed();
       });
   }
@@ -156,6 +226,7 @@ export class ToolRunner implements ToolContext {
     const text = raw.trim();
     const p = this.pending;
     if (!p) {
+      if (this.active) return; // between prompts of a running tool
       if (!text) {
         if (this.lastTool) this.start(this.lastTool);
         return;
@@ -167,25 +238,40 @@ export class ToolRunner implements ToolContext {
       return;
     }
     this.host.message(`${this.promptText} ${text}`);
-    if (!text) return this.resolve({ type: 'enter' });
-    const opt = matchOption(text, p.req.options ?? []);
-    if (opt) return this.resolve({ type: 'option', key: opt.key });
+
+    if (p.kind === 'selection') {
+      if (text) return this.host.message(sk.messages.selectHint);
+      const ids = this.host.currentSelection();
+      this.host.clearSelection();
+      return this.settle(p, ids.length ? { type: 'selection', ids } : { type: 'enter' });
+    }
+    if (!text) return this.settleEnter(p);
+    const opt = 'options' in p.req ? matchOption(text, p.req.options ?? []) : undefined;
+    if (opt) return this.settleOption(p, opt.key);
+    if (p.kind === 'entity' || p.kind === 'choice') return this.host.message(sk.messages.invalidInput);
 
     const coord = parseCoordinate(text);
     const num = parseNumber(text);
-    if (p.kind === 'point') {
-      if (coord) return this.resolvePoint(resolveCoordinate(coord, this.lastPointValue));
-      if (num !== null) {
-        const base = p.req.base ?? this.lastPointValue;
-        const dir = base && this.cursor ? normalize({ x: this.cursor.x - base.x, y: this.cursor.y - base.y }) : null;
-        if (!base || !dir) return this.host.message(sk.messages.needDirection);
-        return this.resolvePoint(add(base, scale(dir, num)));
+    switch (p.kind) {
+      case 'point': {
+        if (coord) return this.resolvePoint(p, resolveCoordinate(coord, this.lastPointValue));
+        if (num !== null) {
+          const base = p.req.base ?? this.lastPointValue;
+          const dir = base && this.cursor ? normalize(sub(this.cursor, base)) : null;
+          if (!base || !dir) return this.host.message(sk.messages.needDirection);
+          return this.resolvePoint(p, add(base, scale(dir, num)));
+        }
+        break;
       }
-    } else {
-      if (num !== null) return this.resolve({ type: 'number', value: num });
-      if (coord) {
-        const q = resolveCoordinate(coord, this.lastPointValue);
-        return this.resolve({ type: 'number', value: distance(p.req.base, q) });
+      case 'distance': {
+        if (num !== null) return this.settle(p, { type: 'number', value: num });
+        if (coord) return this.submitPoint(resolveCoordinate(coord, this.lastPointValue));
+        break;
+      }
+      case 'angle': {
+        if (num !== null) return this.settle(p, { type: 'angle', value: degToRad(num) });
+        if (coord) return this.submitPoint(resolveCoordinate(coord, this.lastPointValue));
+        break;
       }
     }
     this.host.message(sk.messages.invalidInput);
@@ -195,15 +281,42 @@ export class ToolRunner implements ToolContext {
   submitPoint(pt: Vec2): void {
     const p = this.pending;
     if (!p) return;
-    if (p.kind === 'point') this.resolvePoint(pt);
-    else this.resolve({ type: 'number', value: distance(p.req.base, pt) });
+    switch (p.kind) {
+      case 'point':
+        return this.resolvePoint(p, pt);
+      case 'distance': {
+        const base = p.req.base ?? p.first;
+        if (!base) {
+          p.first = pt;
+          this.lastPointValue = pt;
+          this.host.changed();
+          return;
+        }
+        this.lastPointValue = pt;
+        return this.settle(p, { type: 'number', value: distance(base, pt) });
+      }
+      case 'angle': {
+        if (distance(p.req.base, pt) < EPS_POINT) return this.host.message(sk.messages.zeroLength);
+        this.lastPointValue = pt;
+        return this.settle(p, { type: 'angle', value: angleOf(sub(pt, p.req.base)) });
+      }
+      default:
+        return; // selection / entity picks are routed via submitEntity; choices ignore points
+    }
+  }
+
+  /** Entity picked for a pending entity prompt. */
+  submitEntity(id: EntityId, point: Vec2): void {
+    const p = this.pending;
+    if (p?.kind !== 'entity') return;
+    this.settle(p, { type: 'entity', id, point });
   }
 
   /** Option chosen by tapping its chip. */
   submitOption(key: string): void {
     const p = this.pending;
-    if (!p || !(p.req.options ?? []).some((o) => o.key === key)) return;
-    this.resolve({ type: 'option', key });
+    if (!p || !('options' in p.req) || !(p.req.options ?? []).some((o) => o.key === key)) return;
+    this.settleOption(p, key);
   }
 
   cancel(): void {
@@ -213,17 +326,29 @@ export class ToolRunner implements ToolContext {
     this.host.changed();
   }
 
-  private resolvePoint(pt: Vec2): void {
+  private resolvePoint(p: Extract<Pending, { kind: 'point' }>, pt: Vec2): void {
     this.lastPointValue = pt;
-    this.resolve({ type: 'point', p: pt });
+    this.settle(p, { type: 'point', p: pt });
   }
 
-  private resolve(r: PointResult | DistanceResult): void {
-    const p = this.pending;
-    if (!p) return;
-    this.pending = null;
-    // The result union is checked per pending kind by the callers above.
-    (p.resolve as (r: PointResult | DistanceResult) => void)(r);
+  private settleEnter(p: Pending): void {
+    // Every result union except selection's includes { type: 'enter' }; selection handles Enter itself.
+    (p.resolve as (r: { type: 'enter' }) => void)({ type: 'enter' });
+    this.afterSettle(p);
+  }
+
+  private settleOption(p: Pending, key: string): void {
+    (p.resolve as (r: { type: 'option'; key: string }) => void)({ type: 'option', key });
+    this.afterSettle(p);
+  }
+
+  private settle<P extends Pending>(p: P, r: Parameters<P['resolve']>[0]): void {
+    (p.resolve as (r: Parameters<P['resolve']>[0]) => void)(r);
+    this.afterSettle(p);
+  }
+
+  private afterSettle(p: Pending): void {
+    if (this.pending === p) this.pending = null;
     this.host.changed();
   }
 

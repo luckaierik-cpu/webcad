@@ -1,0 +1,370 @@
+import { bboxExpand, bboxIntersects, bboxOfShape } from '../geometry/bbox';
+import { paramOf } from '../geometry/curve';
+import { extendShape } from '../geometry/extend';
+import { filletPolylineVertices, filletPrimitives, type FilletFailure } from '../geometry/fillet';
+import { offsetThrough, offsetTowards } from '../geometry/offset';
+import { segmentCount } from '../geometry/polyline';
+import { lineShape, type Shape } from '../geometry/shapes';
+import { EPS_POINT } from '../geometry/tolerance';
+import { mirrorShape, rotateShape, translateShape } from '../geometry/transform';
+import { trimShape } from '../geometry/trim';
+import { sub, type Vec2 } from '../geometry/vec';
+import { AddEntities, RemoveEntities, ReplaceEntities } from '../commands/entityCommands';
+import { makeEntity, type Entity } from '../model/entities';
+import { isVisible } from '../model/query';
+import { sk } from '../i18n/sk';
+import { OPT_NO, OPT_POLYLINE, OPT_RADIUS, OPT_THROUGH, OPT_UNDO, OPT_YES } from './options';
+import type { ToolContext, ToolDef } from './types';
+
+/** Same entity identity with new geometry. */
+const withShape = (e: Entity, s: Shape): Entity => makeEntity(s, e.id, e.layerId);
+
+/** Asks for objects; returns the entities (empty when the user just pressed Enter). */
+async function selectEntities(ctx: ToolContext): Promise<Entity[]> {
+  const sel = await ctx.getSelection({ prompt: sk.prompts.selectObjects });
+  if (sel.type !== 'selection') return [];
+  const ents = sel.ids.map((id) => ctx.doc.entity(id)).filter((e): e is Entity => e !== undefined);
+  ctx.highlight(ents.map((e) => e.id));
+  return ents;
+}
+
+export const eraseTool: ToolDef = {
+  id: 'erase',
+  names: ['ZMAZAT', 'ERASE', 'E'],
+  label: sk.tools.erase,
+  async run(ctx) {
+    const ents = await selectEntities(ctx);
+    if (!ents.length) return;
+    ctx.execute(new RemoveEntities(ents.map((e) => e.id), sk.tools.erase));
+    ctx.message(sk.messages.erased(ents.length));
+  },
+};
+
+export const moveTool: ToolDef = {
+  id: 'move',
+  names: ['POSUN', 'MOVE', 'M'],
+  label: sk.tools.move,
+  async run(ctx) {
+    const ents = await selectEntities(ctx);
+    if (!ents.length) return;
+    const b = await ctx.getPoint({ prompt: sk.prompts.basePoint });
+    if (b.type !== 'point') return;
+    const base = b.p;
+    const moved = (to: Vec2) => ents.map((e) => translateShape(e, sub(to, base)));
+    const t = await ctx.getPoint({
+      prompt: sk.prompts.moveSecond,
+      base,
+      preview: (c) => [lineShape(base, c), ...moved(c)],
+    });
+    if (t.type !== 'point') return;
+    const d = sub(t.p, base);
+    ctx.execute(new ReplaceEntities(ents, ents.map((e) => withShape(e, translateShape(e, d))), sk.tools.move));
+  },
+};
+
+export const copyTool: ToolDef = {
+  id: 'copy',
+  names: ['KOPIA', 'COPY', 'CO', 'CP'],
+  label: sk.tools.copy,
+  async run(ctx) {
+    const ents = await selectEntities(ctx);
+    if (!ents.length) return;
+    const b = await ctx.getPoint({ prompt: sk.prompts.basePoint });
+    if (b.type !== 'point') return;
+    const base = b.p;
+    let copies = 0;
+    // Like AutoCAD: copies repeat until Enter / Esc.
+    for (;;) {
+      const t = await ctx.getPoint({
+        prompt: sk.prompts.copySecond,
+        base,
+        preview: (c) => [lineShape(base, c), ...ents.map((e) => translateShape(e, sub(c, base)))],
+      });
+      if (t.type !== 'point') break;
+      const d = sub(t.p, base);
+      ctx.execute(
+        new AddEntities(
+          ents.map((e) => makeEntity(translateShape(e, d), ctx.newId(), e.layerId)),
+          sk.tools.copy,
+        ),
+      );
+      copies++;
+    }
+    if (copies) ctx.message(sk.messages.copied(copies * ents.length));
+  },
+};
+
+export const rotateTool: ToolDef = {
+  id: 'rotate',
+  names: ['OTOC', 'ROTATE', 'RO'],
+  label: sk.tools.rotate,
+  async run(ctx) {
+    const ents = await selectEntities(ctx);
+    if (!ents.length) return;
+    const b = await ctx.getPoint({ prompt: sk.prompts.rotateBase });
+    if (b.type !== 'point') return;
+    const base = b.p;
+    const a = await ctx.getAngle({
+      prompt: sk.prompts.rotateAngle,
+      base,
+      preview: (c) => {
+        const ang = Math.atan2(c.y - base.y, c.x - base.x);
+        return [lineShape(base, c), ...ents.map((e) => rotateShape(e, base, ang))];
+      },
+    });
+    if (a.type !== 'angle') return;
+    ctx.execute(new ReplaceEntities(ents, ents.map((e) => withShape(e, rotateShape(e, base, a.value))), sk.tools.rotate));
+  },
+};
+
+export const mirrorTool: ToolDef = {
+  id: 'mirror',
+  names: ['ZRKADLI', 'MIRROR', 'MI'],
+  label: sk.tools.mirror,
+  async run(ctx) {
+    const ents = await selectEntities(ctx);
+    if (!ents.length) return;
+    const p1 = await ctx.getPoint({ prompt: sk.prompts.mirrorFirst });
+    if (p1.type !== 'point') return;
+    const a = p1.p;
+    let b: Vec2;
+    for (;;) {
+      const p2 = await ctx.getPoint({
+        prompt: sk.prompts.mirrorSecond,
+        base: a,
+        preview: (c) => [lineShape(a, c), ...ents.flatMap((e) => mirrorShape(e, a, c) ?? [])],
+      });
+      if (p2.type !== 'point') return;
+      if (mirrorShape(ents[0]!, a, p2.p)) {
+        b = p2.p;
+        break;
+      }
+      ctx.message(sk.messages.zeroLength);
+    }
+    const mirrored = ents.map((e) => mirrorShape(e, a, b)!);
+    const choice = await ctx.getChoice({ prompt: sk.prompts.mirrorErase, options: [OPT_YES, OPT_NO] });
+    const eraseSource = choice.type === 'option' && choice.key === 'yes';
+    if (eraseSource) {
+      ctx.execute(new ReplaceEntities(ents, ents.map((e, i) => withShape(e, mirrored[i]!)), sk.tools.mirror));
+    } else {
+      ctx.execute(
+        new AddEntities(
+          ents.map((e, i) => makeEntity(mirrored[i]!, ctx.newId(), e.layerId)),
+          sk.tools.mirror,
+        ),
+      );
+    }
+  },
+};
+
+export const offsetTool: ToolDef = {
+  id: 'offset',
+  names: ['ODSAD', 'OFFSET', 'O'],
+  label: sk.tools.offset,
+  async run(ctx) {
+    let through = false;
+    for (;;) {
+      const r = await ctx.getDistance({ prompt: sk.prompts.offsetDistance(ctx.vars.offsetDist), options: [OPT_THROUGH] });
+      if (r.type === 'option') through = true;
+      else if (r.type === 'enter') {
+        if (ctx.vars.offsetDist === null) return;
+      } else if (!(r.value > EPS_POINT)) {
+        ctx.message(sk.messages.invalidDistance);
+        continue;
+      } else ctx.vars.offsetDist = r.value;
+      break;
+    }
+    const dist = ctx.vars.offsetDist ?? 0;
+    for (;;) {
+      const sel = await ctx.getEntity({ prompt: sk.prompts.offsetSelect });
+      if (sel.type !== 'entity') return;
+      const e = ctx.doc.entity(sel.id);
+      if (!e) continue;
+      ctx.highlight([e.id]);
+      const make = (c: Vec2): Shape | null => (through ? offsetThrough(e, c) : offsetTowards(e, dist, c));
+      const side = await ctx.getPoint({
+        prompt: through ? sk.prompts.offsetThroughPoint : sk.prompts.offsetSide,
+        preview: (c) => {
+          const s = make(c);
+          return s ? [s] : [];
+        },
+      });
+      ctx.highlight([]);
+      if (side.type !== 'point') return;
+      const s = make(side.p);
+      if (!s) {
+        ctx.message(sk.messages.offsetImpossible);
+        continue;
+      }
+      ctx.execute(new AddEntities([makeEntity(s, ctx.newId(), e.layerId)], sk.tools.offset));
+    }
+  },
+};
+
+/** Visible entities other than the target whose bounding box meets the target's (cutting edges). */
+function nearbyEdges(ctx: ToolContext, target: Entity): Entity[] {
+  const box = bboxExpand(bboxOfShape(target), EPS_POINT);
+  return [...ctx.doc.entities()].filter(
+    (o) => o.id !== target.id && isVisible(ctx.doc, o) && bboxIntersects(box, bboxOfShape(o)),
+  );
+}
+
+export const trimTool: ToolDef = {
+  id: 'trim',
+  names: ['ORIEZNI', 'TRIM', 'TR'],
+  label: sk.tools.trim,
+  async run(ctx) {
+    let done = 0;
+    for (;;) {
+      const r = await ctx.getEntity({ prompt: sk.prompts.trimSelect, options: [OPT_UNDO] });
+      if (r.type === 'enter') return;
+      if (r.type === 'option') {
+        if (done > 0 && ctx.undoLast()) done--;
+        else ctx.message(sk.messages.nothingToUndo);
+        continue;
+      }
+      const e = ctx.doc.entity(r.id);
+      if (!e) continue;
+      const res = trimShape(e, nearbyEdges(ctx, e), r.point);
+      if (res.kind === 'none') {
+        ctx.message(sk.messages.trimSingleCut);
+        continue;
+      }
+      if (res.kind === 'erase') {
+        ctx.execute(new RemoveEntities([e.id], sk.tools.trim));
+        ctx.message(sk.messages.trimErased);
+      } else {
+        ctx.execute(
+          new ReplaceEntities(
+            [e],
+            res.pieces.map((s) => makeEntity(s, ctx.newId(), e.layerId)),
+            sk.tools.trim,
+          ),
+        );
+      }
+      done++;
+    }
+  },
+};
+
+export const extendTool: ToolDef = {
+  id: 'extend',
+  names: ['PREDLZ', 'EXTEND', 'EX'],
+  label: sk.tools.extend,
+  async run(ctx) {
+    let done = 0;
+    for (;;) {
+      const r = await ctx.getEntity({ prompt: sk.prompts.extendSelect, options: [OPT_UNDO] });
+      if (r.type === 'enter') return;
+      if (r.type === 'option') {
+        if (done > 0 && ctx.undoLast()) done--;
+        else ctx.message(sk.messages.nothingToUndo);
+        continue;
+      }
+      const e = ctx.doc.entity(r.id);
+      if (!e) continue;
+      const boundaries = [...ctx.doc.entities()].filter((o) => o.id !== e.id && isVisible(ctx.doc, o));
+      const res = extendShape(e, boundaries, r.point);
+      if (!res.ok) {
+        ctx.message(res.reason === 'notExtendable' ? sk.messages.extendNotExtendable : sk.messages.extendNoBoundary);
+        continue;
+      }
+      ctx.execute(new ReplaceEntities([e], [withShape(e, res.shape)], sk.tools.extend));
+      done++;
+    }
+  },
+};
+
+const FILLET_MESSAGES: Readonly<Record<FilletFailure, string>> = {
+  collinear: sk.messages.filletCollinear,
+  radiusTooLarge: sk.messages.filletRadiusTooLarge,
+  noSolution: sk.messages.filletNoSolution,
+};
+
+/** Index of the polyline segment nearest to point p. */
+function segmentAt(e: Entity, p: Vec2): number {
+  if (e.kind !== 'polyline') return 0;
+  return Math.min(segmentCount(e) - 1, Math.floor(paramOf(e, p)));
+}
+
+/** Shared vertex of two segments of one polyline, or null when they are not adjacent. */
+function sharedVertex(n: number, closed: boolean, i: number, j: number): number | null {
+  if (Math.abs(i - j) === 1) return Math.max(i, j);
+  if (closed && n > 2 && ((i === 0 && j === n - 1) || (j === 0 && i === n - 1))) return 0;
+  return null;
+}
+
+export const filletTool: ToolDef = {
+  id: 'fillet',
+  names: ['ZAOBLI', 'FILLET', 'F'],
+  label: sk.tools.fillet,
+  async run(ctx) {
+    ctx.message(sk.messages.filletCurrent(ctx.vars.filletRadius));
+    for (;;) {
+      const first = await ctx.getEntity({ prompt: sk.prompts.filletFirst, options: [OPT_RADIUS, OPT_POLYLINE] });
+      if (first.type === 'enter') return;
+      if (first.type === 'option' && first.key === 'radius') {
+        const r = await ctx.getDistance({ prompt: sk.prompts.filletRadius(ctx.vars.filletRadius) });
+        if (r.type === 'number') {
+          if (r.value < 0) ctx.message(sk.messages.invalidDistance);
+          else ctx.vars.filletRadius = r.value;
+        }
+        continue;
+      }
+      if (first.type === 'option') {
+        const pl = await ctx.getEntity({ prompt: sk.prompts.filletPolyline });
+        if (pl.type !== 'entity') return;
+        const e = ctx.doc.entity(pl.id);
+        if (!e || e.kind !== 'polyline') {
+          ctx.message(sk.messages.notPolyline);
+          continue;
+        }
+        const res = filletPolylineVertices(e, ctx.vars.filletRadius);
+        if (res.filleted > 0) ctx.execute(new ReplaceEntities([e], [withShape(e, res.shape)], sk.tools.fillet));
+        ctx.message(sk.messages.filletPolylineDone(res.filleted, res.skipped));
+        return;
+      }
+      const ea = ctx.doc.entity(first.id);
+      if (!ea) continue;
+      ctx.highlight([ea.id]);
+      const second = await ctx.getEntity({
+        prompt: sk.prompts.filletSecond,
+        filter: (e) => e.id !== ea.id || e.kind === 'polyline',
+      });
+      ctx.highlight([]);
+      if (second.type !== 'entity') return;
+      const eb = ctx.doc.entity(second.id);
+      if (!eb) return;
+      filletPair(ctx, ea, first.point, eb, second.point);
+      return;
+    }
+  },
+};
+
+function filletPair(ctx: ToolContext, ea: Entity, pa: Vec2, eb: Entity, pb: Vec2): void {
+  const r = ctx.vars.filletRadius;
+  if (ea.id === eb.id) {
+    if (ea.kind !== 'polyline') return ctx.message(sk.messages.filletSameObject);
+    const i = segmentAt(ea, pa);
+    const j = segmentAt(ea, pb);
+    const v = sharedVertex(segmentCount(ea), ea.closed, i, j);
+    if (v === null) return ctx.message(sk.messages.filletSameObject);
+    if (r <= 0) return; // adjacent segments already meet in a sharp corner
+    const res = filletPolylineVertices(ea, r, [v]);
+    if (res.filleted === 0) return ctx.message(sk.messages.filletRadiusTooLarge);
+    ctx.execute(new ReplaceEntities([ea], [withShape(ea, res.shape)], sk.tools.fillet));
+    return;
+  }
+  if (ea.kind === 'polyline' || eb.kind === 'polyline' || ea.kind === 'circle' || eb.kind === 'circle') {
+    return ctx.message(sk.messages.filletUnsupported);
+  }
+  const res = filletPrimitives(ea, pa, eb, pb, r);
+  if (!res.ok) return ctx.message(FILLET_MESSAGES[res.reason]);
+  const after: Entity[] = [withShape(ea, res.first), withShape(eb, res.second)];
+  if (res.arc) {
+    // AutoCAD puts the fillet arc on the objects' layer when both share one, else on the current layer.
+    const layer = ea.layerId === eb.layerId ? ea.layerId : ctx.layerId;
+    after.push(makeEntity(res.arc, ctx.newId(), layer));
+  }
+  ctx.execute(new ReplaceEntities([ea, eb], after, sk.tools.fillet));
+}

@@ -3,6 +3,7 @@ import { primitivesOf } from '../geometry/primitives';
 import type { Primitive, Shape } from '../geometry/shapes';
 import { vec, type Vec2 } from '../geometry/vec';
 import type { ReadonlyDocument } from '../model/document';
+import type { Entity, EntityId } from '../model/entities';
 import type { SnapResult } from '../snap/osnap';
 import { sk } from '../i18n/sk';
 import { aciToCss } from './aci';
@@ -17,6 +18,13 @@ export interface CursorState {
   readonly touch: boolean;
 }
 
+/** Selection rectangle in world coordinates; crossing = drawn right to left. */
+export interface SelectionRect {
+  readonly a: Vec2;
+  readonly b: Vec2;
+  readonly crossing: boolean;
+}
+
 export interface FrameState {
   readonly doc: ReadonlyDocument;
   readonly camera: Camera;
@@ -25,6 +33,13 @@ export interface FrameState {
   readonly cursor: CursorState | null;
   readonly snap: SnapResult | null;
   readonly showGrid: boolean;
+  /** Selected entities (drawn dashed). */
+  readonly selected: ReadonlySet<EntityId>;
+  /** Entities a running tool works on (drawn dashed like a selection). */
+  readonly highlighted: ReadonlySet<EntityId>;
+  /** Entity under the cursor while selecting (drawn thicker). */
+  readonly hover: EntityId | null;
+  readonly selectionRect: SelectionRect | null;
 }
 
 const COLORS = {
@@ -37,6 +52,10 @@ const COLORS = {
   cursor: 'rgba(255,255,255,0.75)',
   snap: '#ffb000',
   snapText: '#1f2329',
+  windowStroke: '#4f9dff',
+  windowFill: 'rgba(79,157,255,0.12)',
+  crossingStroke: '#5ad26a',
+  crossingFill: 'rgba(90,210,106,0.12)',
 };
 
 /** Draws a frame onto a 2D canvas. Reads the model; never modifies it. */
@@ -70,19 +89,40 @@ export class CanvasRenderer {
     ctx.lineWidth = 1;
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
+    const marked = (e: Entity) => f.selected.has(e.id) || f.highlighted.has(e.id);
     for (const layer of f.doc.layers()) {
       if (!layer.visible) continue;
-      ctx.strokeStyle = aciToCss(layer.color);
-      ctx.globalAlpha = layer.locked ? 0.5 : 1;
+      const color = aciToCss(layer.color);
+      const inView = [...f.doc.entities()].filter(
+        (e) => e.layerId === layer.id && bboxIntersects(bboxOfShape(e), view),
+      );
+      // Locked layers are drawn dimmed (they cannot be selected or modified).
+      ctx.globalAlpha = layer.locked ? 0.45 : 1;
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 1;
       ctx.beginPath();
-      for (const e of f.doc.entities()) {
-        if (e.layerId !== layer.id) continue;
-        if (!bboxIntersects(bboxOfShape(e), view)) continue;
-        this.pathShape(e, f.camera, f.viewport);
-      }
+      for (const e of inView) if (!marked(e) && e.id !== f.hover) this.pathShape(e, f.camera, f.viewport);
       ctx.stroke();
+      const sel = inView.filter(marked);
+      if (sel.length) {
+        ctx.lineWidth = 2;
+        ctx.setLineDash([7, 4]);
+        ctx.beginPath();
+        for (const e of sel) this.pathShape(e, f.camera, f.viewport);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+      const hover = inView.find((e) => e.id === f.hover && !marked(e));
+      if (hover) {
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        this.pathShape(hover, f.camera, f.viewport);
+        ctx.stroke();
+      }
     }
     ctx.globalAlpha = 1;
+    ctx.lineWidth = 1;
+    if (f.selectionRect) this.drawSelectionRect(f.selectionRect, f.camera, f.viewport);
 
     if (f.preview.length) {
       ctx.strokeStyle = COLORS.preview;
@@ -126,6 +166,23 @@ export class CanvasRenderer {
         break;
       }
     }
+  }
+
+  private drawSelectionRect(r: SelectionRect, cam: Camera, vp: Viewport): void {
+    const { ctx } = this;
+    const a = worldToScreen(cam, vp, r.a);
+    const b = worldToScreen(cam, vp, r.b);
+    const x = Math.min(a.x, b.x);
+    const y = Math.min(a.y, b.y);
+    const w = Math.abs(a.x - b.x);
+    const h = Math.abs(a.y - b.y);
+    ctx.fillStyle = r.crossing ? COLORS.crossingFill : COLORS.windowFill;
+    ctx.fillRect(x, y, w, h);
+    ctx.strokeStyle = r.crossing ? COLORS.crossingStroke : COLORS.windowStroke;
+    ctx.lineWidth = 1;
+    ctx.setLineDash(r.crossing ? [6, 4] : []);
+    ctx.strokeRect(x + 0.5, y + 0.5, w, h);
+    ctx.setLineDash([]);
   }
 
   private drawGrid(cam: Camera, vp: Viewport): void {

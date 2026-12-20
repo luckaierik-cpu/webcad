@@ -2,13 +2,15 @@ import type { Shape } from '../geometry/shapes';
 import type { Vec2 } from '../geometry/vec';
 import type { DocCommand } from '../commands/command';
 import type { ReadonlyDocument } from '../model/document';
-import type { EntityId, LayerId } from '../model/entities';
+import type { Entity, EntityId, LayerId } from '../model/entities';
 
 export interface PromptOption {
   /** Stable key returned to the tool. */
   readonly key: string;
-  /** Slovak label; its capital letter is the shortcut. */
+  /** Slovak label; its first letter is the shortcut unless shortcut is given. */
   readonly label: string;
+  /** Explicit shortcut letter (when the first letter would clash or AutoCAD uses another). */
+  readonly shortcut?: string;
   /** Additional accepted inputs (e.g. English AutoCAD letters). */
   readonly aliases?: readonly string[];
 }
@@ -23,6 +25,56 @@ export type DistanceResult =
   | { readonly type: 'option'; readonly key: string }
   | { readonly type: 'enter' };
 
+export type SelectionResult =
+  | { readonly type: 'selection'; readonly ids: readonly EntityId[] }
+  /** Enter with an empty selection. */
+  | { readonly type: 'enter' };
+
+export type EntityResult =
+  | { readonly type: 'entity'; readonly id: EntityId; readonly point: Vec2 }
+  | { readonly type: 'option'; readonly key: string }
+  | { readonly type: 'enter' };
+
+export type AngleResult =
+  /** Radians, CCW from +X (typed values are degrees). */
+  | { readonly type: 'angle'; readonly value: number }
+  | { readonly type: 'option'; readonly key: string }
+  | { readonly type: 'enter' };
+
+export type ChoiceResult = { readonly type: 'option'; readonly key: string } | { readonly type: 'enter' };
+
+export interface SelectionRequest {
+  readonly prompt: string;
+}
+
+export interface EntityRequest {
+  readonly prompt: string;
+  readonly options?: readonly PromptOption[];
+  /** Only entities passing the filter can be picked. */
+  readonly filter?: (e: Entity) => boolean;
+  /** Temporary geometry for the entity under the cursor (e.g. trim/extend result preview). */
+  readonly preview?: (cursor: Vec2) => readonly Shape[];
+}
+
+export interface AngleRequest {
+  readonly prompt: string;
+  readonly options?: readonly PromptOption[];
+  /** Picking a point yields the direction angle from base. */
+  readonly base: Vec2;
+  readonly preview?: (cursor: Vec2) => readonly Shape[];
+}
+
+export interface ChoiceRequest {
+  readonly prompt: string;
+  readonly options: readonly PromptOption[];
+}
+
+/** Persistent tool settings (AutoCAD system variables). */
+export interface ToolVars {
+  offsetDist: number | null;
+  filletRadius: number;
+}
+
 export interface PointRequest {
   readonly prompt: string;
   readonly options?: readonly PromptOption[];
@@ -35,8 +87,8 @@ export interface PointRequest {
 export interface DistanceRequest {
   readonly prompt: string;
   readonly options?: readonly PromptOption[];
-  /** Picking a point yields its distance from base. */
-  readonly base: Vec2;
+  /** Picking a point yields its distance from base; without base two points are picked. */
+  readonly base?: Vec2;
   readonly preview?: (cursor: Vec2) => readonly Shape[];
 }
 
@@ -52,6 +104,16 @@ export interface ToolContext {
   readonly view: ViewControl;
   getPoint(req: PointRequest): Promise<PointResult>;
   getDistance(req: DistanceRequest): Promise<DistanceResult>;
+  getAngle(req: AngleRequest): Promise<AngleResult>;
+  /** Object selection (tap, window, crossing). Uses the pre-selection when there is one. */
+  getSelection(req: SelectionRequest): Promise<SelectionResult>;
+  /** Picks one editable entity. */
+  getEntity(req: EntityRequest): Promise<EntityResult>;
+  /** Waits for one of the options or Enter (points are ignored). */
+  getChoice(req: ChoiceRequest): Promise<ChoiceResult>;
+  /** Highlights entities while the tool works on them (cleared when the tool ends). */
+  highlight(ids: readonly EntityId[]): void;
+  readonly vars: ToolVars;
   execute(cmd: DocCommand): void;
   /** Undoes the most recent document command; false if nothing to undo. */
   undoLast(): boolean;

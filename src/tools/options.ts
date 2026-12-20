@@ -7,6 +7,11 @@ export const OPT_DIAMETER: PromptOption = { key: 'diameter', label: sk.options.d
 export const OPT_CENTER: PromptOption = { key: 'center', label: sk.options.center, aliases: ['C', 'CE'] };
 export const OPT_EXTENTS: PromptOption = { key: 'extents', label: sk.options.extents, aliases: ['E'] };
 export const OPT_WINDOW: PromptOption = { key: 'window', label: sk.options.window, aliases: ['W'] };
+export const OPT_THROUGH: PromptOption = { key: 'through', label: sk.options.through, aliases: ['T'] };
+export const OPT_RADIUS: PromptOption = { key: 'radius', label: sk.options.radius, shortcut: 'R' };
+export const OPT_POLYLINE: PromptOption = { key: 'polyline', label: sk.options.polyline, shortcut: 'P' };
+export const OPT_YES: PromptOption = { key: 'yes', label: sk.options.yes, aliases: ['Y'] };
+export const OPT_NO: PromptOption = { key: 'no', label: sk.options.no };
 
-/** Shortcut of an option = its first letter (labels within one prompt must start differently). */
-export const optionShortcut = (o: PromptOption): string => o.label.charAt(0);
+/** Shortcut of an option: explicit, else its first letter (must be unique within one prompt). */
+export const optionShortcut = (o: PromptOption): string => o.shortcut ?? o.label.charAt(0);
