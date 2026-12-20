@@ -24,6 +24,12 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      # npm test also runs the "ukážkový dielec" E2E test: Chromium for Playwright, ezdxf for the DXF check.
+      - run: npx playwright install --with-deps chromium
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install ezdxf==1.4.5
       - run: npm test
       - run: npm run build
         env:
