@@ -267,7 +267,7 @@ export class AppController {
       return;
     }
     if (this.runner.activeTool) this.runner.cancel();
-    else if (this.selection.size) this.setSelection([]);
+    else if (this.selection.size) this.clearSelection();
   }
 
   /** Delete key / erase with a pre-selection. */
@@ -279,6 +279,7 @@ export class AppController {
 
   clearSelection(): void {
     this.setSelection([]);
+    this.store.set({ removeMode: false });
   }
 
   setRemoveMode(on: boolean): void {
@@ -457,7 +458,10 @@ export class AppController {
     const wasActive = this.store.get().activeToolId !== null;
     const active = this.runner.activeTool;
     // AutoCAD clears the selection when a command ends.
-    if (wasActive && !active && this.selection.size) this.selection = new Set();
+    if (wasActive && !active) {
+      this.selection = new Set();
+      this.store.set({ removeMode: false });
+    }
     if (!this.isSelecting()) this.windowStart = null;
     this.store.set({
       prompt: this.promptText(),

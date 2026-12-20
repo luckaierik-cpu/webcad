@@ -92,14 +92,13 @@ function LayerRow({
   };
   return (
     <li className={`layer-row${current ? ' current' : ''}`} data-layer={layer.name}>
-      <label className="icon-btn" title={current ? sk.layers.isCurrent : sk.layers.current}>
+      <label className="icon-btn" title={current ? sk.layers.isCurrent : sk.layers.current} data-action="current">
         <input
           type="radio"
           name="current-layer"
           checked={current}
           onChange={() => c.setCurrentLayer(layer.id)}
           aria-label={sk.layers.current}
-          data-action="current"
         />
       </label>
       <button
