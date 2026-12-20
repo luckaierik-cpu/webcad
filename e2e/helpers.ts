@@ -16,6 +16,21 @@ export interface DebugState {
   pendingKind: string | null;
   layers: Array<{ id: string; name: string; color: number; visible: boolean; locked: boolean }>;
   currentLayerId: string;
+  dirty: boolean;
+  fileName: string | null;
+  restoreOffer: { savedAt: number; count: number } | null;
+  autosavePending: boolean;
+}
+
+/** Command history text (all lines). */
+export const history = (page: Page): Promise<string> => page.locator('.history').innerText();
+
+/** Forces the download-link fallback (as on Android Chrome, which has no showSaveFilePicker). */
+export async function withoutSavePicker(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    // The method lives on Window.prototype: shadow it on the instance.
+    Object.defineProperty(window, 'showSaveFilePicker', { value: undefined, configurable: true });
+  });
 }
 
 export async function open(page: Page): Promise<void> {

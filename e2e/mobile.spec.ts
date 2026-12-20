@@ -20,6 +20,7 @@ test('portrait 412 px: keypad and all toolbar buttons fit without scrolling', as
   expect(pageOverflow).toBeLessThanOrEqual(0);
   const ids = ['line', 'pline', 'rect', 'circle', 'arc', 'layers', 'zoom-extents', 'undo', 'redo'];
   ids.push('erase', 'move', 'copy', 'rotate', 'mirror', 'offset', 'trim', 'extend', 'fillet');
+  ids.push('dimLinear', 'dimAligned', 'dimRadius', 'dimDiameter', 'newDrawing', 'open', 'save', 'dxfExport', 'dxfImport');
   const vw = page.viewportSize()!.width;
   for (const id of ids) {
     const box = (await page.locator(`[data-tool="${id}"]`).boundingBox())!;
@@ -140,9 +141,14 @@ test('finger fallback mode (settings): tap = point, drag = cursor 60 px above th
   expect((await state(page)).inputMode).toBe('finger');
 });
 
-test('landscape (secondary): Enter, Esc and the menu stay reachable', async ({ page }) => {
+test('landscape (secondary): Enter, Esc, the menu and all tools stay reachable', async ({ page }) => {
   await page.setViewportSize({ width: 863, height: 360 });
   for (const sel of ['[data-key="enter"]', '[data-key="esc"]', '[data-action="menu"]']) {
     await expect(page.locator(sel)).toBeInViewport({ ratio: 1 });
   }
+  for (const tool of await page.locator('.tool').all()) {
+    await expect(tool).toBeInViewport({ ratio: 1 });
+    expect((await tool.boundingBox())!.width).toBeGreaterThanOrEqual(44);
+  }
+  expect((await page.getByTestId('canvas').boundingBox())!.height).toBeGreaterThan(200);
 });

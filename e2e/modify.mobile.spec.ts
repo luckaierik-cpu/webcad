@@ -52,6 +52,7 @@ test('acceptance: rectangle @100,50 via keypad, ZAOBLI R5 corners with pen tap',
   await page.locator('[data-option="radius"]').tap();
   await keypad(page, '5');
   await page.locator('[data-option="polyline"]').tap();
+  await page.locator('[data-tool="zoom-extents"]').tap();
   const edge = await toPage(page, { x: 50, y: 0.5 });
   const p = await pen(page);
   await p.tap(edge.x, edge.y);
