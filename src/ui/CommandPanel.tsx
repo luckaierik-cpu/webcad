@@ -1,6 +1,7 @@
-import { useEffect, useRef, type KeyboardEvent, type RefObject } from 'react';
+import { useEffect, useRef, type RefObject } from 'react';
 import { sk } from '../i18n/sk';
 import { optionShortcut } from '../tools/options';
+import { ContextMenu } from './ContextMenu';
 import { useController } from './context';
 import { useStore } from './useStore';
 
@@ -19,16 +20,6 @@ export function CommandPanel({ inputRef }: { inputRef: RefObject<HTMLInputElemen
     if (el) el.scrollTop = el.scrollHeight;
   }, [history]);
 
-  const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Enter' || (e.key === ' ' && !e.ctrlKey)) {
-      e.preventDefault();
-      c.submitCommandLine();
-    } else if (e.key === 'Escape') {
-      e.preventDefault();
-      c.escape();
-    }
-  };
-
   return (
     <section className="command-panel">
       <div className="history" ref={historyRef} aria-label={sk.ui.commandHistory} aria-live="polite">
@@ -36,10 +27,11 @@ export function CommandPanel({ inputRef }: { inputRef: RefObject<HTMLInputElemen
           <div key={i}>{h}</div>
         ))}
       </div>
+      <label className="prompt" htmlFor="cmd" data-testid="prompt">
+        {prompt}
+      </label>
       <div className="prompt-row">
-        <label className="prompt" htmlFor="cmd" data-testid="prompt">
-          {prompt}
-        </label>
+        {/* Enter/Space/Esc in this field are handled by src/input (keyboard mapping). */}
         <input
           id="cmd"
           ref={inputRef}
@@ -49,19 +41,24 @@ export function CommandPanel({ inputRef }: { inputRef: RefObject<HTMLInputElemen
           autoCapitalize="characters"
           spellCheck={false}
           inputMode={keypad && !systemKeyboard ? 'none' : 'text'}
+          enterKeyHint="enter"
           placeholder={sk.ui.commandPlaceholder}
           onChange={(e) => c.setCommandText(e.target.value)}
-          onKeyDown={onKeyDown}
         />
-        {/* Always on screen: the S Pen side button may be captured by the system (Air Command). */}
-        <button className="cmd-btn" onClick={() => c.escape()} data-action="esc">
-          {sk.ui.esc}
-        </button>
-        <button className="cmd-btn primary" onClick={() => c.submitCommandLine()} data-action="enter">
-          {sk.ui.enter}
-        </button>
+        <ContextMenu />
+        {/* Always on screen (the keypad has its own Esc/Enter): the S Pen side button is never required. */}
+        {!keypad && (
+          <>
+            <button className="cmd-btn" onClick={() => c.escape()} data-action="esc">
+              {sk.ui.esc}
+            </button>
+            <button className="cmd-btn primary" onClick={() => c.submitCommandLine()} data-action="enter">
+              {sk.ui.enter}
+            </button>
+          </>
+        )}
       </div>
-      {/* Always rendered with a fixed height so the canvas does not jump when options appear. */}
+      {/* Fixed height so the canvas does not jump when options appear. */}
       <div className="options">
         {options.map((o) => (
           <button key={o.key} className="chip" onClick={() => c.submitOption(o.key)} data-option={o.key}>

@@ -22,21 +22,21 @@ export function Toolbar() {
           data-tool={t.id}
         >
           {icons[t.id]}
-          <span>{t.label}</span>
+          <span>{sk.toolsShort[t.id as keyof typeof sk.toolsShort]}</span>
         </button>
       ))}
       <span className="sep" />
       <button className="tool" onClick={() => c.undo()} disabled={!canUndo} title={`${sk.tools.undo} (Ctrl+Z)`} data-tool="undo">
         {icons.undo}
-        <span>{sk.tools.undo}</span>
+        <span>{sk.toolsShort.undo}</span>
       </button>
       <button className="tool" onClick={() => c.redo()} disabled={!canRedo} title={`${sk.tools.redo} (Ctrl+Y)`} data-tool="redo">
         {icons.redo}
-        <span>{sk.tools.redo}</span>
+        <span>{sk.toolsShort.redo}</span>
       </button>
       <button className="tool" onClick={() => c.zoomExtents()} title={sk.tools.zoomExtents} data-tool="zoom-extents">
         {icons.zoomExtents}
-        <span>{sk.tools.zoomExtents}</span>
+        <span>{sk.toolsShort.zoomExtents}</span>
       </button>
     </nav>
   );

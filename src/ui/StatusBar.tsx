@@ -2,9 +2,10 @@ import { useState } from 'react';
 import { sk } from '../i18n/sk';
 import { SNAP_KINDS } from '../snap/osnap';
 import { useController } from './context';
+import { SettingsMenu } from './SettingsMenu';
 import { useStore } from './useStore';
 
-const fmt = (n: number) => n.toFixed(3);
+const fmt = (n: number) => n.toFixed(2);
 
 export function StatusBar() {
   const c = useController();
@@ -45,9 +46,16 @@ export function StatusBar() {
           </div>
         )}
       </span>
-      <button className={`toggle${keypad ? ' on' : ''}`} onClick={() => c.toggleKeypad()} data-toggle="keypad">
-        {sk.status.keypad}
+      <button
+        className={`toggle${keypad ? ' on' : ''}`}
+        onClick={() => c.toggleKeypad()}
+        aria-label={sk.status.keypad}
+        title={sk.status.keypad}
+        data-toggle="keypad"
+      >
+        ⌨
       </button>
+      <SettingsMenu />
     </footer>
   );
 }

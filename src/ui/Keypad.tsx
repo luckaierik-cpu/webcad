@@ -1,51 +1,47 @@
-import type { RefObject } from 'react';
 import { sk } from '../i18n/sk';
 import { useController } from './context';
 import { useStore } from './useStore';
 
-const KEYS = ['7', '8', '9', '⌫', '4', '5', '6', '@', '1', '2', '3', '<', '-', '0', '.', ','];
+/** 5 × 4 layout: digits left, coordinate symbols and actions right (Android numeric keyboards lack @ and <). */
+const ROWS: readonly (readonly string[])[] = [
+  ['7', '8', '9', '@', '⌫'],
+  ['4', '5', '6', '<', 'esc'],
+  ['1', '2', '3', ',', 'abc'],
+  ['-', '0', '.', 'enter'],
+];
 
-/** Compact on-screen keypad for coordinate entry on touch devices (Android numeric keyboards lack @ and <). */
-export function Keypad({ inputRef }: { inputRef: RefObject<HTMLInputElement | null> }) {
+export function Keypad() {
   const c = useController();
   const visible = useStore(c.store, (s) => s.keypadVisible);
   const systemKeyboard = useStore(c.store, (s) => s.systemKeyboard);
   if (!visible) return null;
   const press = (k: string) => {
+    if (k === 'esc') return c.escape();
+    if (k === 'enter') return c.submitCommandLine();
+    if (k === 'abc') {
+      c.setSystemKeyboard(!systemKeyboard);
+      // Focus after React switched inputMode so the system keyboard opens.
+      setTimeout(() => c.focusCommandLine(), 0);
+      return;
+    }
     const t = c.store.get().commandText;
     c.setCommandText(k === '⌫' ? t.slice(0, -1) : t + k);
   };
+  const label = (k: string) =>
+    k === 'esc' ? sk.ui.esc : k === 'enter' ? sk.ui.enter : k === 'abc' ? sk.status.systemKeyboard : k;
   return (
     <div className="keypad" data-testid="keypad">
-      {KEYS.map((k) => (
+      {ROWS.flat().map((k) => (
         <button
           key={k}
-          className={`key${/\d/.test(k) ? ' digit' : ''}`}
-          onPointerDown={(e) => e.preventDefault()}
+          className={`key${/\d/.test(k) ? ' digit' : ''}${k === 'enter' ? ' enter' : ''}${k === 'abc' && systemKeyboard ? ' on' : ''}`}
           onClick={() => press(k)}
-          aria-label={k === '⌫' ? sk.ui.backspace : k}
+          aria-label={k === '⌫' ? sk.ui.backspace : label(k)}
           data-key={k}
         >
-          {k}
+          {label(k)}
         </button>
       ))}
-      <button className="key" onClick={() => c.escape()} data-key="esc">
-        {sk.ui.esc}
-      </button>
-      <button
-        className={`key${systemKeyboard ? ' on' : ''}`}
-        onClick={() => {
-          c.setSystemKeyboard(!systemKeyboard);
-          // Focus after React switched inputMode so the system keyboard opens.
-          setTimeout(() => inputRef.current?.focus(), 0);
-        }}
-        data-key="abc"
-      >
-        {sk.status.systemKeyboard}
-      </button>
-      <button className="key enter" onClick={() => c.submitCommandLine()} data-key="enter">
-        {sk.ui.enter}
-      </button>
     </div>
   );
 }
