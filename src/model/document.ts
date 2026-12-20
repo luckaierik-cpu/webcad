@@ -14,6 +14,7 @@ export interface ReadonlyDocument {
   layer(id: LayerId): Layer | undefined;
   extents(): BBox;
   allocId(): EntityId;
+  allocLayerId(): LayerId;
   subscribe(listener: () => void): () => void;
 }
 
@@ -21,7 +22,8 @@ export interface ReadonlyDocument {
 export interface MutableDocument extends ReadonlyDocument {
   addEntity(e: Entity): void;
   removeEntity(id: EntityId): Entity | undefined;
-  putLayer(layer: Layer): void;
+  /** Inserts or replaces a layer; a new layer goes to index (default: the end). */
+  putLayer(layer: Layer, index?: number): void;
   removeLayer(id: LayerId): void;
   setCurrentLayer(id: LayerId): void;
 }
@@ -31,6 +33,7 @@ export class CadDocument implements MutableDocument {
   private layerList: Layer[] = [defaultLayer()];
   private listeners = new Set<() => void>();
   private nextId = 1;
+  private nextLayerId = 1;
   revision = 0;
   currentLayerId: LayerId = DEFAULT_LAYER_ID;
 
@@ -58,6 +61,10 @@ export class CadDocument implements MutableDocument {
   allocId(): EntityId {
     return `e${(this.nextId++).toString(36)}`;
   }
+  /** Allocates a fresh layer id (distinct from user-visible layer names). */
+  allocLayerId(): LayerId {
+    return `l${(this.nextLayerId++).toString(36)}`;
+  }
   subscribe(listener: () => void): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
@@ -76,9 +83,13 @@ export class CadDocument implements MutableDocument {
     }
     return e;
   }
-  putLayer(layer: Layer): void {
+  putLayer(layer: Layer, index?: number): void {
     const i = this.layerList.findIndex((l) => l.id === layer.id);
-    this.layerList = i < 0 ? [...this.layerList, layer] : this.layerList.map((l, j) => (j === i ? layer : l));
+    if (i >= 0) this.layerList = this.layerList.map((l, j) => (j === i ? layer : l));
+    else {
+      const at = index === undefined || index < 0 ? this.layerList.length : Math.min(index, this.layerList.length);
+      this.layerList = [...this.layerList.slice(0, at), layer, ...this.layerList.slice(at)];
+    }
     this.touch();
   }
   removeLayer(id: LayerId): void {
