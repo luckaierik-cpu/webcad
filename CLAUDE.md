@@ -10,7 +10,7 @@ Webová 2D CAD aplikácia v štýle AutoCAD-u pre mobil (Android, dotyk) aj PC. 
 ## Príkazy
 - `npm run dev` – vývojový server
 - `npm run build` – typecheck (`tsc --noEmit`) + produkčný build; musí prejsť bez chýb aj varovaní TS
-- `npm test` – Vitest (unit) + E2E test „ukážkový dielec“ (`e2e/sample-part.spec.ts`, Playwright projekt `sample`, DXF overuje `scripts/check-sample-part.py` cez Python ezdxf); spúšťať po každej zmene. Len unit: `npm run test:unit`. Aktualizácia ukážky v menu a snímok v `docs/test-screens/`: `UPDATE_SAMPLE=1 npm test`
+- `npm test` – Vitest (unit) + E2E rozloženie ribbonu pri 360/384/412 px na výšku aj na šírku (`e2e/ribbon.spec.ts`, projekt `layout`) + E2E test „ukážkový dielec“ (`e2e/sample-part.spec.ts`, Playwright projekt `sample`, DXF overuje `scripts/check-sample-part.py` cez Python ezdxf); spúšťať po každej zmene. Len unit: `npm run test:unit`. Aktualizácia ukážky v menu a snímok v `docs/test-screens/`: `UPDATE_SAMPLE=1 npm test`
 - `npm run test:e2e` – Playwright (desktop + mobilná emulácia); spúšťať pred každým commitom milníka
 - Playwright spúšťať s `--trace off` (trace len pri ladení zlyhaného testu)
 
@@ -35,6 +35,8 @@ Webová 2D CAD aplikácia v štýle AutoCAD-u pre mobil (Android, dotyk) aj PC. 
 ## Kvalita
 - TypeScript `strict`, žiadne `any` (výnimka len s komentárom prečo), žiadne `// @ts-ignore`.
 - Žiadne nové závislosti bez zdôvodnenia v PLAN.md.
+- Rozloženie UI sa počíta z aktuálnej veľkosti okna (`src/ui/ribbonLayout.ts`), nie z pevnej šírky zariadenia.
+- Kóty sa na obrazovke kreslia v obrazovkových px (`SCREEN_DIM_PX`), v DXF v mm (`DIM_STYLE`).
 - Dotykové ciele ≥ 44 px; clona snapu v obrazovkových px (myš 10, pero 12, dotyk 24 – `APERTURE_PX` v `src/input/mapping.ts`).
 - Farby vrstiev len z palety ACI (kompatibilita s DXF R12).
 - DXF export musí zostať ASCII R12 (AC1009): POLYLINE/VERTEX/SEQEND (nie LWPOLYLINE), DIMENSION s anonymným blokom.

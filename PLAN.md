@@ -260,7 +260,7 @@ Na dotyku neexistuje „hover“, takže nie je čo prichytiť pred kliknutím. 
   - M2: výber oknom/prekrížením (myš aj ťahanie perom), ZMAZAT, POSUN, ORIEZNI, ZAOBLI R5 polyline, panel vrstiev.
   - M3: kóta, export DXF (zachytenie stiahnutia + kontrola obsahu), uloženie/otvorenie JSON, obnova z autosave.
   - Pinch: Playwright nemá API na viac prstov → syntetické `PointerEvent`y / CDP `Input.dispatchTouchEvent`. Je to emulácia, nie reálne zariadenie.
-- `npm test` = Vitest + E2E „ukážkový dielec“ (Playwright projekt `sample`, ~20 s; beží po každej zmene aj v CI). `npm run test:unit` = len Vitest; `npm run test:e2e` = všetky Playwright projekty (po každom milníku).
+- `npm test` = Vitest + E2E rozloženie ribbonu (projekt `layout`) + E2E „ukážkový dielec“ (Playwright projekt `sample`, ~25 s; beží po každej zmene aj v CI). `npm run test:unit` = len Vitest; `npm run test:e2e` = všetky Playwright projekty (po každom milníku).
 - **Ukážkový dielec** (`e2e/sample-part.spec.ts`, rozhodnutie používateľa 2026-12-20): na emulovanom telefóne 412 × 915 nakreslí výhradne cez UI (pero = body a uchopenie ťuknutím, prsty = zoom/posun, vlastná klávesnica = súradnice) dosku 200 × 100 s rohmi R10, otvory 4× Ø12 a Ø40, drážku 60 × 10 (ZAOBLI rovnobežných úsečiek) a 6 kót vo vrstvách OBRYS/OTVORY/KOTY. Overí model (±0,001 mm), uloží projekt, exportuje DXF, znova ho importuje a porovná, DXF nezávisle overí `scripts/check-sample-part.py` (Python ezdxf, vlastné očakávané hodnoty) a otvorí ukážku z menu. Výkres je zabalený v aplikácii ako „Otvoriť ukážku“ (menu ⋯, funguje offline); `UPDATE_SAMPLE=1 npm test` ho pregeneruje spolu so snímkami v `docs/test-screens/`. CI navyše inštaluje Chromium pre Playwright a Python balík ezdxf (len vývojové nástroje, nie závislosť aplikácie).
 
 ---
@@ -370,6 +370,18 @@ Správanie, ktoré PLAN.md neurčoval presne; zvolené podľa AutoCAD-u, prípad
 - **Toolbar:** tretí riadok „Kóty a súbory“ (9 tlačidiel). Portrét: plátno ~320 px na výšku (predtým ~370). **Landscape:** bočný panel zaberá celú výšku, toolbar (3 riadky) je len nad plátnom – plátno ~600×290 px na 915×412.
 - **Overenie DXF v kontajneri:** round-trip testy, `ezdxf` audit (0 chýb), LibreCAD 2.2 (má len `dxf2pdf`, nie `dxf2png`; PDF → PNG cez pdftoppm) – `scripts/verify-dxf.py`. Pozor: LibreCAD kóty prepočítava sám z definičných bodov (anonymný blok ignoruje); AutoCAD zobrazuje blok.
 - **Návrh (neimplementované):** úprava textu kóty, posun textu mimo pomocných čiar, import blokov (INSERT → rozloženie).
+
+## 8d. Ribbon a čitateľné kóty (rozhodnutie používateľa 2026-12-20)
+
+- **Príčina:** telefón používateľa má šírku 384 CSS px (nie 412) → pravý stĺpec 3-riadkového panela bol orezaný (Znovu, Zaobliť, DXF ↑). Kóty mali text 2,5 mm → pri zobrazení celého dielca ~4 px (nečitateľné), šípky ~4 px.
+- **Ribbon v štýle AutoCAD:** riadok kariet **Kresliť | Upraviť | Kóty | Súbor** + pevné tlačidlá Späť, Znovu, Vrstvy, Rozsah (zobrazia sa, koľko sa zmestí, zľava; menu ⋯ ich má vždy). Pod ním **jeden riadok** tlačidiel aktívnej karty (každé ≥ 44 px); čo sa nezmestí, je za tlačidlom ⋯ na konci riadku (vyskakovací panel). Karta sa prepne podľa spusteného príkazu (tlačidlo, alias v príkazovom riadku, Enter-opakovanie, okamžité príkazy ako DXFEXPORT); ručne zvolená karta platí do ďalšieho príkazu.
+- **Výpočet z veľkosti okna:** `planRibbon` (`src/ui/ribbonLayout.ts`) z aktuálnej šírky (na výšku) alebo výšky (na šírku), meranej ResizeObserverom; žiadna pevná šírka zariadenia. Príklad karty Upraviť (9 nástrojov): 412 px → 9, 384 px → 7 + ⋯, 360 px → 7 + ⋯.
+- **Na šírku (telefón, výška ≤ 600 px):** ribbon je zvislá lišta vľavo – stĺpec kariet + pevných tlačidiel a stĺpec nástrojov aktívnej karty; príkazový panel a klávesnica vpravo. Menu ⋯ sa na šírku otvára cez celé okno v dvoch stĺpcoch; ťuknutie mimo menu ho zavrie.
+- **Klávesnica:** prepínač ⌨ v stavovom riadku ju skryje, plátno sa zväčší; Esc a Enter ostanú pri príkazovom riadku (44 px).
+- **Kóty:** na obrazovke text 13 px, šípka 9 px, odsadenia pomocných čiar 2/4 px, medzera textu 3 px – rovnaké pri každom zoome (`screenDimStyle`). DXF, výber a rozsah ostávajú v mm (ISO-25: 2,5 mm). Desatinná čiarka podľa STN bez zmeny. **Dôsledok:** pri silnom oddialení sa texty kót môžu prekrývať (sú väčšie ako v mm mierke výkresu).
+- **Testy (`npm test`):** `e2e/ribbon.spec.ts` – žiadne tlačidlo orezané ani menšie ako 44 px pri 360/384/412 px na výšku aj na šírku, každý príkaz dosiahnuteľný (riadok, ⋯ alebo menu), prepínanie karty príkazom, skrytie klávesnice; ukážkový dielec overuje, že každá kóta má na plátne viditeľný text so správnou hodnotou (≥ 11 px, pixely farby vrstvy) a šípky.
+
+---
 
 ## 9. Neskôr – návrh (teraz sa NEIMPLEMENTUJE)
 
