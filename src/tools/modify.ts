@@ -4,20 +4,20 @@ import { extendShape } from '../geometry/extend';
 import { filletPolylineVertices, filletPrimitives, type FilletFailure } from '../geometry/fillet';
 import { offsetThrough, offsetTowards } from '../geometry/offset';
 import { segmentCount } from '../geometry/polyline';
-import { lineShape, type Shape } from '../geometry/shapes';
+import { isCurve, lineShape, type AnyShape, type Shape } from '../geometry/shapes';
 import { EPS_POINT } from '../geometry/tolerance';
 import { mirrorShape, rotateShape, translateShape } from '../geometry/transform';
 import { trimShape } from '../geometry/trim';
 import { sub, type Vec2 } from '../geometry/vec';
 import { AddEntities, RemoveEntities, ReplaceEntities } from '../commands/entityCommands';
-import { makeEntity, type Entity } from '../model/entities';
+import { makeEntity, type CurveEntity, type Entity } from '../model/entities';
 import { isVisible } from '../model/query';
 import { sk } from '../i18n/sk';
 import { OPT_NO, OPT_POLYLINE, OPT_RADIUS, OPT_THROUGH, OPT_UNDO, OPT_YES } from './options';
 import type { ToolContext, ToolDef } from './types';
 
 /** Same entity identity with new geometry. */
-const withShape = (e: Entity, s: Shape): Entity => makeEntity(s, e.id, e.layerId);
+const withShape = (e: Entity, s: AnyShape): Entity => makeEntity(s, e.id, e.layerId);
 
 /** Asks for objects; returns the entities (empty when the user just pressed Enter). */
 async function selectEntities(ctx: ToolContext): Promise<Entity[]> {
@@ -176,10 +176,10 @@ export const offsetTool: ToolDef = {
     }
     const dist = ctx.vars.offsetDist ?? 0;
     for (;;) {
-      const sel = await ctx.getEntity({ prompt: sk.prompts.offsetSelect });
+      const sel = await ctx.getEntity({ prompt: sk.prompts.offsetSelect, filter: isCurve });
       if (sel.type !== 'entity') return;
       const e = ctx.doc.entity(sel.id);
-      if (!e) continue;
+      if (!e || !isCurve(e)) continue;
       ctx.highlight([e.id]);
       const make = (c: Vec2): Shape | null => (through ? offsetThrough(e, c) : offsetTowards(e, dist, c));
       const side = await ctx.getPoint({
@@ -201,12 +201,17 @@ export const offsetTool: ToolDef = {
   },
 };
 
-/** Visible entities other than the target whose bounding box meets the target's (cutting edges). */
-function nearbyEdges(ctx: ToolContext, target: Entity): Entity[] {
-  const box = bboxExpand(bboxOfShape(target), EPS_POINT);
+/** Visible curves other than the target (dimensions never act as cutting edges or boundaries). */
+function otherCurves(ctx: ToolContext, target: Entity): CurveEntity[] {
   return [...ctx.doc.entities()].filter(
-    (o) => o.id !== target.id && isVisible(ctx.doc, o) && bboxIntersects(box, bboxOfShape(o)),
+    (o): o is CurveEntity => o.id !== target.id && isCurve(o) && isVisible(ctx.doc, o),
   );
+}
+
+/** Visible curves other than the target whose bounding box meets the target's (cutting edges). */
+function nearbyEdges(ctx: ToolContext, target: Entity): CurveEntity[] {
+  const box = bboxExpand(bboxOfShape(target), EPS_POINT);
+  return otherCurves(ctx, target).filter((o) => bboxIntersects(box, bboxOfShape(o)));
 }
 
 export const trimTool: ToolDef = {
@@ -216,7 +221,7 @@ export const trimTool: ToolDef = {
   async run(ctx) {
     let done = 0;
     for (;;) {
-      const r = await ctx.getEntity({ prompt: sk.prompts.trimSelect, options: [OPT_UNDO] });
+      const r = await ctx.getEntity({ prompt: sk.prompts.trimSelect, options: [OPT_UNDO], filter: isCurve });
       if (r.type === 'enter') return;
       if (r.type === 'option') {
         if (done > 0 && ctx.undoLast()) done--;
@@ -224,7 +229,7 @@ export const trimTool: ToolDef = {
         continue;
       }
       const e = ctx.doc.entity(r.id);
-      if (!e) continue;
+      if (!e || !isCurve(e)) continue;
       const res = trimShape(e, nearbyEdges(ctx, e), r.point);
       if (res.kind === 'none') {
         ctx.message(sk.messages.trimSingleCut);
@@ -254,7 +259,7 @@ export const extendTool: ToolDef = {
   async run(ctx) {
     let done = 0;
     for (;;) {
-      const r = await ctx.getEntity({ prompt: sk.prompts.extendSelect, options: [OPT_UNDO] });
+      const r = await ctx.getEntity({ prompt: sk.prompts.extendSelect, options: [OPT_UNDO], filter: isCurve });
       if (r.type === 'enter') return;
       if (r.type === 'option') {
         if (done > 0 && ctx.undoLast()) done--;
@@ -262,9 +267,8 @@ export const extendTool: ToolDef = {
         continue;
       }
       const e = ctx.doc.entity(r.id);
-      if (!e) continue;
-      const boundaries = [...ctx.doc.entities()].filter((o) => o.id !== e.id && isVisible(ctx.doc, o));
-      const res = extendShape(e, boundaries, r.point);
+      if (!e || !isCurve(e)) continue;
+      const res = extendShape(e, otherCurves(ctx, e), r.point);
       if (!res.ok) {
         ctx.message(res.reason === 'notExtendable' ? sk.messages.extendNotExtendable : sk.messages.extendNoBoundary);
         continue;
@@ -282,7 +286,7 @@ const FILLET_MESSAGES: Readonly<Record<FilletFailure, string>> = {
 };
 
 /** Index of the polyline segment nearest to point p. */
-function segmentAt(e: Entity, p: Vec2): number {
+export function segmentAt(e: Entity, p: Vec2): number {
   if (e.kind !== 'polyline') return 0;
   return Math.min(segmentCount(e) - 1, Math.floor(paramOf(e, p)));
 }
@@ -301,7 +305,11 @@ export const filletTool: ToolDef = {
   async run(ctx) {
     ctx.message(sk.messages.filletCurrent(ctx.vars.filletRadius));
     for (;;) {
-      const first = await ctx.getEntity({ prompt: sk.prompts.filletFirst, options: [OPT_RADIUS, OPT_POLYLINE] });
+      const first = await ctx.getEntity({
+        prompt: sk.prompts.filletFirst,
+        options: [OPT_RADIUS, OPT_POLYLINE],
+        filter: isCurve,
+      });
       if (first.type === 'enter') return;
       if (first.type === 'option' && first.key === 'radius') {
         const r = await ctx.getDistance({ prompt: sk.prompts.filletRadius(ctx.vars.filletRadius) });
@@ -329,7 +337,7 @@ export const filletTool: ToolDef = {
       ctx.highlight([ea.id]);
       const second = await ctx.getEntity({
         prompt: sk.prompts.filletSecond,
-        filter: (e) => e.id !== ea.id || e.kind === 'polyline',
+        filter: (e) => isCurve(e) && (e.id !== ea.id || e.kind === 'polyline'),
       });
       ctx.highlight([]);
       if (second.type !== 'entity') return;
@@ -343,6 +351,7 @@ export const filletTool: ToolDef = {
 
 function filletPair(ctx: ToolContext, ea: Entity, pa: Vec2, eb: Entity, pb: Vec2): void {
   const r = ctx.vars.filletRadius;
+  if (!isCurve(ea) || !isCurve(eb)) return ctx.message(sk.messages.filletUnsupported);
   if (ea.id === eb.id) {
     if (ea.kind !== 'polyline') return ctx.message(sk.messages.filletSameObject);
     const i = segmentAt(ea, pa);

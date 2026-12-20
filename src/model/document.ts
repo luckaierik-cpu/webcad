@@ -2,6 +2,13 @@ import { EMPTY_BBOX, bboxOfShape, bboxUnion, type BBox } from '../geometry/bbox'
 import type { Entity, EntityId, LayerId } from './entities';
 import { defaultLayer, DEFAULT_LAYER_ID, type Layer } from './layer';
 
+/** Complete content of a drawing (used to open, import and start a new drawing). */
+export interface DocumentSnapshot {
+  readonly layers: readonly Layer[];
+  readonly entities: readonly Entity[];
+  readonly currentLayerId: LayerId;
+}
+
 /** Read-only view of a drawing, handed to tools, renderers and UI. */
 export interface ReadonlyDocument {
   /** Increments on every change; cheap change detection for renderers. */
@@ -15,6 +22,7 @@ export interface ReadonlyDocument {
   extents(): BBox;
   allocId(): EntityId;
   allocLayerId(): LayerId;
+  snapshot(): DocumentSnapshot;
   subscribe(listener: () => void): () => void;
 }
 
@@ -26,6 +34,15 @@ export interface MutableDocument extends ReadonlyDocument {
   putLayer(layer: Layer, index?: number): void;
   removeLayer(id: LayerId): void;
   setCurrentLayer(id: LayerId): void;
+  /** Replaces the whole content (layers must include layer 0 and the current layer). */
+  replaceContent(s: DocumentSnapshot): void;
+}
+
+/** Numeric part of a generated id such as "e1z" (prefix + base36), or 0 for foreign ids. */
+function generatedNumber(id: string, prefix: string): number {
+  if (!id.startsWith(prefix)) return 0;
+  const rest = id.slice(prefix.length);
+  return /^[0-9a-z]+$/.test(rest) ? parseInt(rest, 36) : 0;
 }
 
 export class CadDocument implements MutableDocument {
@@ -57,7 +74,10 @@ export class CadDocument implements MutableDocument {
     for (const e of this.entityMap.values()) b = bboxUnion(b, bboxOfShape(e));
     return b;
   }
-  /** Allocates a fresh entity id (not reused after undo). */
+  snapshot(): DocumentSnapshot {
+    return { layers: this.layerList, entities: [...this.entityMap.values()], currentLayerId: this.currentLayerId };
+  }
+  /** Allocates a fresh entity id (not reused after undo, never equal to a loaded id). */
   allocId(): EntityId {
     return `e${(this.nextId++).toString(36)}`;
   }
@@ -73,6 +93,7 @@ export class CadDocument implements MutableDocument {
   addEntity(e: Entity): void {
     if (this.entityMap.has(e.id)) throw new Error(`Duplicate entity id ${e.id}`);
     this.entityMap.set(e.id, e);
+    this.reserveIds(e.id, null);
     this.touch();
   }
   removeEntity(id: EntityId): Entity | undefined {
@@ -84,6 +105,7 @@ export class CadDocument implements MutableDocument {
     return e;
   }
   putLayer(layer: Layer, index?: number): void {
+    this.reserveIds(null, layer.id);
     const i = this.layerList.findIndex((l) => l.id === layer.id);
     if (i >= 0) this.layerList = this.layerList.map((l, j) => (j === i ? layer : l));
     else {
@@ -101,6 +123,27 @@ export class CadDocument implements MutableDocument {
     if (!this.layer(id)) throw new Error(`Unknown layer ${id}`);
     this.currentLayerId = id;
     this.touch();
+  }
+
+  replaceContent(s: DocumentSnapshot): void {
+    if (!s.layers.some((l) => l.id === DEFAULT_LAYER_ID)) throw new Error('Layer 0 missing');
+    if (!s.layers.some((l) => l.id === s.currentLayerId)) throw new Error(`Unknown layer ${s.currentLayerId}`);
+    this.entityMap.clear();
+    for (const e of s.entities) {
+      if (this.entityMap.has(e.id)) throw new Error(`Duplicate entity id ${e.id}`);
+      this.entityMap.set(e.id, e);
+      this.reserveIds(e.id, null);
+    }
+    this.layerList = [...s.layers];
+    for (const l of s.layers) this.reserveIds(null, l.id);
+    this.currentLayerId = s.currentLayerId;
+    this.touch();
+  }
+
+  /** Keeps the id counters ahead of ids that entered the document (loaded files, redo). */
+  private reserveIds(entityId: EntityId | null, layerId: LayerId | null): void {
+    if (entityId !== null) this.nextId = Math.max(this.nextId, generatedNumber(entityId, 'e') + 1);
+    if (layerId !== null) this.nextLayerId = Math.max(this.nextLayerId, generatedNumber(layerId, 'l') + 1);
   }
 
   private touch(): void {

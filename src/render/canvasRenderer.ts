@@ -1,6 +1,7 @@
 import { bboxIntersects, bboxOfShape } from '../geometry/bbox';
+import { dimensionGeometry, type DimGeometry } from '../geometry/dimension';
 import { primitivesOf } from '../geometry/primitives';
-import type { Primitive, Shape } from '../geometry/shapes';
+import type { AnyShape, Primitive } from '../geometry/shapes';
 import { vec, type Vec2 } from '../geometry/vec';
 import type { ReadonlyDocument } from '../model/document';
 import type { Entity, EntityId } from '../model/entities';
@@ -29,7 +30,7 @@ export interface FrameState {
   readonly doc: ReadonlyDocument;
   readonly camera: Camera;
   readonly viewport: Viewport;
-  readonly preview: readonly Shape[];
+  readonly preview: readonly AnyShape[];
   readonly cursor: CursorState | null;
   readonly snap: SnapResult | null;
   readonly showGrid: boolean;
@@ -57,6 +58,10 @@ const COLORS = {
   crossingStroke: '#5ad26a',
   crossingFill: 'rgba(90,210,106,0.12)',
 };
+
+/** Dimension text below this size in screen px is not drawn. */
+const MIN_TEXT_PX = 3;
+const DIM_FONT = 'system-ui, sans-serif';
 
 /** Draws a frame onto a 2D canvas. Reads the model; never modifies it. */
 export class CanvasRenderer {
@@ -100,24 +105,23 @@ export class CanvasRenderer {
       ctx.globalAlpha = layer.locked ? 0.45 : 1;
       ctx.strokeStyle = color;
       ctx.lineWidth = 1;
-      ctx.beginPath();
-      for (const e of inView) if (!marked(e) && e.id !== f.hover) this.pathShape(e, f.camera, f.viewport);
-      ctx.stroke();
+      ctx.fillStyle = color;
+      this.strokeShapes(
+        inView.filter((e) => !marked(e) && e.id !== f.hover),
+        f.camera,
+        f.viewport,
+      );
       const sel = inView.filter(marked);
       if (sel.length) {
         ctx.lineWidth = 2;
         ctx.setLineDash([7, 4]);
-        ctx.beginPath();
-        for (const e of sel) this.pathShape(e, f.camera, f.viewport);
-        ctx.stroke();
+        this.strokeShapes(sel, f.camera, f.viewport);
         ctx.setLineDash([]);
       }
       const hover = inView.find((e) => e.id === f.hover && !marked(e));
       if (hover) {
         ctx.lineWidth = 3;
-        ctx.beginPath();
-        this.pathShape(hover, f.camera, f.viewport);
-        ctx.stroke();
+        this.strokeShapes([hover], f.camera, f.viewport);
       }
     }
     ctx.globalAlpha = 1;
@@ -126,18 +130,60 @@ export class CanvasRenderer {
 
     if (f.preview.length) {
       ctx.strokeStyle = COLORS.preview;
+      ctx.fillStyle = COLORS.preview;
       ctx.setLineDash([6, 4]);
-      ctx.beginPath();
-      for (const s of f.preview) this.pathShape(s, f.camera, f.viewport);
-      ctx.stroke();
+      this.strokeShapes(f.preview, f.camera, f.viewport);
       ctx.setLineDash([]);
     }
     if (f.cursor) this.drawCursor(f.cursor, f.viewport);
     if (f.snap) this.drawSnap(f.snap, f.camera, f.viewport);
   }
 
-  private pathShape(s: Shape, cam: Camera, vp: Viewport): void {
-    for (const p of primitivesOf(s)) this.pathPrimitive(p, cam, vp);
+  /** Strokes curves and dimension lines in one path, then fills dimension arrows and text. */
+  private strokeShapes(shapes: readonly AnyShape[], cam: Camera, vp: Viewport): void {
+    const { ctx } = this;
+    const dims: DimGeometry[] = [];
+    ctx.beginPath();
+    for (const s of shapes) {
+      if (s.kind === 'dimension') {
+        const g = dimensionGeometry(s);
+        dims.push(g);
+        for (const l of g.lines) this.pathPrimitive(l, cam, vp);
+      } else for (const p of primitivesOf(s)) this.pathPrimitive(p, cam, vp);
+    }
+    ctx.stroke();
+    if (dims.length) this.fillDimensions(dims, cam, vp);
+  }
+
+  private fillDimensions(dims: readonly DimGeometry[], cam: Camera, vp: Viewport): void {
+    const { ctx } = this;
+    ctx.beginPath();
+    for (const g of dims) {
+      for (const tri of g.arrows) {
+        tri.forEach((p, i) => {
+          const q = worldToScreen(cam, vp, p);
+          if (i === 0) ctx.moveTo(q.x, q.y);
+          else ctx.lineTo(q.x, q.y);
+        });
+        ctx.closePath();
+      }
+    }
+    ctx.fill();
+    const px = dims[0]!.text.height * cam.scale;
+    if (px < MIN_TEXT_PX) return; // unreadably small: skip text (the lines still show the dimension)
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = `${px}px ${DIM_FONT}`;
+    for (const g of dims) {
+      const p = worldToScreen(cam, vp, g.text.pos);
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.rotate(-g.text.angle); // Y flip: world CCW is screen clockwise
+      ctx.fillText(g.text.value, 0, 0);
+      ctx.restore();
+    }
+    ctx.textAlign = 'start';
+    ctx.textBaseline = 'alphabetic';
   }
 
   private pathPrimitive(p: Primitive, cam: Camera, vp: Viewport): void {

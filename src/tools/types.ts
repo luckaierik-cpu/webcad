@@ -1,4 +1,4 @@
-import type { Shape } from '../geometry/shapes';
+import type { AnyShape } from '../geometry/shapes';
 import type { Vec2 } from '../geometry/vec';
 import type { DocCommand } from '../commands/command';
 import type { ReadonlyDocument } from '../model/document';
@@ -53,7 +53,7 @@ export interface EntityRequest {
   /** Only entities passing the filter can be picked. */
   readonly filter?: (e: Entity) => boolean;
   /** Temporary geometry for the entity under the cursor (e.g. trim/extend result preview). */
-  readonly preview?: (cursor: Vec2) => readonly Shape[];
+  readonly preview?: (cursor: Vec2) => readonly AnyShape[];
 }
 
 export interface AngleRequest {
@@ -61,7 +61,7 @@ export interface AngleRequest {
   readonly options?: readonly PromptOption[];
   /** Picking a point yields the direction angle from base. */
   readonly base: Vec2;
-  readonly preview?: (cursor: Vec2) => readonly Shape[];
+  readonly preview?: (cursor: Vec2) => readonly AnyShape[];
 }
 
 export interface ChoiceRequest {
@@ -81,7 +81,7 @@ export interface PointRequest {
   /** Base for rubber-banding, relative input, ortho, perpendicular snap and direct distance entry. */
   readonly base?: Vec2;
   /** Temporary geometry shown while the cursor moves. */
-  readonly preview?: (cursor: Vec2) => readonly Shape[];
+  readonly preview?: (cursor: Vec2) => readonly AnyShape[];
 }
 
 export interface DistanceRequest {
@@ -89,7 +89,7 @@ export interface DistanceRequest {
   readonly options?: readonly PromptOption[];
   /** Picking a point yields its distance from base; without base two points are picked. */
   readonly base?: Vec2;
-  readonly preview?: (cursor: Vec2) => readonly Shape[];
+  readonly preview?: (cursor: Vec2) => readonly AnyShape[];
 }
 
 export interface ViewControl {

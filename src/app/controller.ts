@@ -1,10 +1,11 @@
 import { bboxOfPoints } from '../geometry/bbox';
 import { rectFromCorners } from '../geometry/rect';
+import { isCurve } from '../geometry/shapes';
 import type { Vec2 } from '../geometry/vec';
 import { AddLayer, RemoveLayer, SetCurrentLayer, UpdateLayer } from '../commands/layerCommands';
 import { UndoStack } from '../commands/undoStack';
 import { CadDocument } from '../model/document';
-import type { Entity, EntityId, LayerId } from '../model/entities';
+import type { CurveEntity, Entity, EntityId, LayerId } from '../model/entities';
 import { DEFAULT_LAYER_ID, type Layer } from '../model/layer';
 import { entitiesInRect, entityAt, isEditable } from '../model/query';
 import { sk } from '../i18n/sk';
@@ -592,10 +593,11 @@ export class AppController {
     return { point: raw, snap: null };
   }
 
-  private *snappableShapes(): Iterable<Entity> {
+  /** Curves on visible layers; dimensions are not snap targets (their points are derived). */
+  private *snappableShapes(): Iterable<CurveEntity> {
     for (const e of this.doc.entities()) {
       const layer = this.doc.layer(e.layerId);
-      if (layer?.visible) yield e;
+      if (layer?.visible && isCurve(e)) yield e;
     }
   }
 

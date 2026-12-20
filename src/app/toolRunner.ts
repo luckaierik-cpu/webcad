@@ -1,7 +1,7 @@
 import { angleOf, degToRad } from '../geometry/angle';
 import { distance, normalize, add, scale, sub, type Vec2 } from '../geometry/vec';
 import { EPS_POINT } from '../geometry/tolerance';
-import type { Shape } from '../geometry/shapes';
+import type { AnyShape } from '../geometry/shapes';
 import type { DocCommand } from '../commands/command';
 import type { UndoStack } from '../commands/undoStack';
 import type { ReadonlyDocument } from '../model/document';
@@ -189,7 +189,7 @@ export class ToolRunner implements ToolContext {
     const p = this.pending;
     return p?.kind === 'entity' ? (p.req.filter ?? (() => true)) : null;
   }
-  preview(cursor: Vec2): readonly Shape[] {
+  preview(cursor: Vec2): readonly AnyShape[] {
     const p = this.pending;
     if (!p || !('preview' in p.req)) return [];
     return p.req.preview?.(cursor) ?? [];
