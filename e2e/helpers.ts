@@ -10,6 +10,8 @@ export interface DebugState {
   camera: { cx: number; cy: number; scale: number };
   viewport: { width: number; height: number };
   activeTool: string | null;
+  inputMode: 'pen' | 'finger';
+  snap: { kind: string; point: { x: number; y: number } } | null;
 }
 
 export async function open(page: Page): Promise<void> {
