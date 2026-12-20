@@ -63,10 +63,13 @@ export const sk = {
     dxfExport: 'DXF ↓',
     dxfImport: 'DXF ↑',
   },
-  toolbar: {
-    draw: 'Kreslenie',
-    modify: 'Úpravy',
-    annotate: 'Kóty a súbory',
+  ribbon: {
+    draw: 'Kresliť',
+    modify: 'Upraviť',
+    dim: 'Kóty',
+    file: 'Súbor',
+    tabs: 'Karty nástrojov',
+    more: 'Ďalšie nástroje',
   },
   menu: {
     open: 'Menu',
@@ -77,6 +80,7 @@ export const sk = {
     undo: 'Vrátiť poslednú zmenu',
     redo: 'Zopakovať vrátenú zmenu',
     zoomExtents: 'Zoom rozsah',
+    layers: 'Vrstvy',
     openSample: 'Otvoriť ukážku',
     options: 'Voľby príkazu',
     drawing: 'Výkres',

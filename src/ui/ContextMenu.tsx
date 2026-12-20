@@ -21,6 +21,7 @@ export function ContextMenu() {
       <button className="cmd-btn" onClick={() => setOpen(!open)} aria-label={sk.menu.open} aria-expanded={open} data-action="menu">
         ⋯
       </button>
+      {open && <button className="backdrop" aria-label={sk.ui.close} onClick={() => setOpen(false)} tabIndex={-1} />}
       {open && (
         <div className="popover menu" role="menu" aria-label={sk.menu.title}>
           <button className="menu-item primary" role="menuitem" onClick={run(() => c.submitCommandLine())} data-menu="enter">
@@ -42,14 +43,17 @@ export function ContextMenu() {
               {sk.menu.repeat(last)}
             </button>
           )}
-          <button className="menu-item" role="menuitem" disabled={!canUndo} onClick={run(() => c.undo())}>
+          <button className="menu-item" role="menuitem" disabled={!canUndo} onClick={run(() => c.undo())} data-menu="undo">
             {sk.menu.undo}
           </button>
-          <button className="menu-item" role="menuitem" disabled={!canRedo} onClick={run(() => c.redo())}>
+          <button className="menu-item" role="menuitem" disabled={!canRedo} onClick={run(() => c.redo())} data-menu="redo">
             {sk.menu.redo}
           </button>
-          <button className="menu-item" role="menuitem" onClick={run(() => c.zoomExtents())}>
+          <button className="menu-item" role="menuitem" onClick={run(() => c.zoomExtents())} data-menu="zoom-extents">
             {sk.menu.zoomExtents}
+          </button>
+          <button className="menu-item" role="menuitem" onClick={run(() => c.setLayersOpen(true))} data-menu="layers">
+            {sk.menu.layers}
           </button>
           <button className="menu-item" role="menuitem" onClick={run(() => c.openSample())} data-menu="open-sample">
             {sk.menu.openSample}

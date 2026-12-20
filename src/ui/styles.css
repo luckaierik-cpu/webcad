@@ -19,29 +19,49 @@ button { font: inherit; color: inherit; -webkit-tap-highlight-color: transparent
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto 1fr auto;
-  grid-template-areas: 'toolbar' 'canvas' 'side';
+  grid-template-areas: 'ribbon' 'canvas' 'side';
   height: 100dvh;
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
 }
 
-/* Toolbar: three groups (draw + view/undo, modify, dimensions + files); one row each in portrait. */
-.toolbar {
+/* Ribbon: tabs + fixed buttons in one row, the buttons of the active tab in the second.
+   Every button is ≥ 44 px; what does not fit is moved to the ··· menu / the "more" popover by
+   Ribbon.tsx (computed from the real window size). */
+.ribbon {
+  position: relative;
   display: flex;
-  flex-wrap: wrap;
-  gap: 1px 6px;
+  flex-direction: column;
   padding: 2px;
   background: var(--panel);
   border-bottom: 1px solid var(--border);
-  grid-area: toolbar;
+  grid-area: ribbon;
+  min-width: 0;
 }
-.tool-group { display: flex; gap: 1px; flex: 1 1 100%; min-width: 0; }
-.toolbar .sep { width: 1px; background: var(--border); margin: 4px 0; flex: none; }
+.ribbon-main { display: flex; min-width: 0; }
+.ribbon-tabs { display: flex; flex: 1 1 0; min-width: 0; }
+.ribbon-fixed { display: flex; flex: none; }
+.ribbon-tools { position: relative; z-index: 10; display: flex; min-height: 44px; min-width: 0; border-top: 1px solid var(--border); }
+.ribbon-tab {
+  flex: 1 1 0;
+  min-width: 52px;
+  min-height: 44px;
+  padding: 0 4px;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.ribbon-tab.selected { color: var(--text); border-bottom-color: var(--accent); background: rgba(61, 139, 253, 0.12); }
 .tool {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  flex: 1 1 0;
+  flex: 1 1 44px;
   min-width: 44px;
   min-height: var(--touch);
   padding: 4px 2px;
@@ -49,12 +69,32 @@ button { font: inherit; color: inherit; -webkit-tap-highlight-color: transparent
   border-radius: 6px;
   background: transparent;
   cursor: pointer;
+  touch-action: manipulation;
 }
+.tool.fixed { flex: 0 0 44px; }
 .tool svg { width: 22px; height: 22px; }
 .tool span { font-size: 9.5px; letter-spacing: -0.15px; color: var(--muted); white-space: nowrap; max-width: 100%; overflow: hidden; }
+.tool .dots { font-size: 22px; line-height: 1; color: var(--text); }
 .tool:hover:not(:disabled) { background: var(--panel-2); }
 .tool.active { border-color: var(--accent); background: rgba(61, 139, 253, 0.15); }
 .tool:disabled { opacity: 0.35; cursor: default; }
+.backdrop { position: fixed; inset: 0; z-index: 9; background: transparent; border: 0; padding: 0; }
+.ribbon-more {
+  position: absolute;
+  z-index: 10;
+  right: 2px;
+  top: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  max-width: calc(100vw - 4px);
+  padding: 4px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
+}
+.ribbon-more .tool { flex: 0 0 52px; }
 
 /* Canvas */
 .canvas-wrap { position: relative; grid-area: canvas; min-height: 120px; }
@@ -104,7 +144,7 @@ button { font: inherit; color: inherit; -webkit-tap-highlight-color: transparent
 .cmd-btn {
   flex: none;
   min-width: var(--touch);
-  height: 40px;
+  height: var(--touch);
   padding: 0 10px;
   border: 1px solid var(--border);
   border-radius: 6px;
@@ -314,17 +354,30 @@ button { font: inherit; color: inherit; -webkit-tap-highlight-color: transparent
 @media (min-width: 900px) {
   .history { height: 5.6em; }
 }
-/* Landscape on a phone (secondary): command panel, status bar and keypad move to a right column. */
+/* Landscape on a phone: the ribbon is a vertical bar on the left (tabs + fixed buttons in the first
+   column, the buttons of the active tab in the second); command panel, status bar and keypad stay in
+   the right column. */
 @media (orientation: landscape) and (max-height: 600px) {
   .app {
-    grid-template-columns: minmax(0, 1fr) minmax(280px, 34%);
-    grid-template-rows: auto 1fr;
-    /* The side column takes the full height so Enter / Esc stay on screen; the toolbar (3 rows of
-       9 targets) sits above the canvas only. */
-    grid-template-areas: 'toolbar side' 'canvas side';
+    grid-template-columns: auto minmax(0, 1fr) minmax(280px, 34%);
+    grid-template-rows: minmax(0, 1fr);
+    grid-template-areas: 'ribbon canvas side';
   }
   .side { border-left: 1px solid var(--border); overflow-y: auto; }
-  .toolbar .tool-group { flex: 1 1 100%; min-width: 0; }
+  /* Popovers (menu, snap modes, settings) open over the whole window, not above their anchor. */
+  .popover { position: fixed; top: 8px; bottom: auto; right: 8px; max-height: calc(100dvh - 16px); }
+  .popover.menu { display: grid; grid-template-columns: repeat(2, minmax(200px, 1fr)); column-gap: 4px; align-content: start; }
+  .popover.menu hr, .popover.menu .popover-title { grid-column: 1 / -1; }
+  .ribbon { flex-direction: row; height: 100%; border-bottom: 0; border-right: 1px solid var(--border); }
+  .ribbon-main { flex-direction: column; width: 52px; }
+  .ribbon-tabs { flex-direction: column; flex: none; }
+  .ribbon-fixed { flex-direction: column; }
+  .ribbon-tab { flex: 0 0 44px; min-width: 0; border-bottom: 0; border-left: 3px solid transparent; font-size: 11px; padding: 0 2px; }
+  .ribbon-tab.selected { border-left-color: var(--accent); }
+  .tool.fixed { flex: 0 0 44px; }
+  .ribbon-tools { flex-direction: column; width: 48px; border-top: 0; border-left: 1px solid var(--border); }
+  .ribbon-tools .tool { flex: 0 0 44px; min-width: 0; }
+  .ribbon-more { right: auto; left: 100%; top: 0; flex-direction: column; max-width: none; }
   /* Everything incl. the keypad's Enter must fit ~360 px of height. */
   .history { height: 1.5em; }
   .options { height: 36px; padding-bottom: 2px; }
@@ -333,15 +386,4 @@ button { font: inherit; color: inherit; -webkit-tap-highlight-color: transparent
   .toggle { min-height: 30px; }
   .keypad { gap: 3px; padding: 3px; }
   .key { min-height: 34px; font-size: 16px; }
-  .tool { min-height: 38px; padding: 2px; }
-  .tool svg { width: 18px; height: 18px; }
-}
-/* Wide screens: groups side by side; a group never gets narrower than 9 touch targets, so on a
-   landscape phone the third group wraps to a second row instead of shrinking the buttons < 44 px. */
-@media (min-width: 760px) {
-  .tool-group { flex: 1 1 0; min-width: calc(9 * 46px); }
-}
-@media (pointer: fine) and (min-width: 1800px) {
-  .tool { min-width: 58px; }
-  .tool-group { min-width: calc(10 * 60px); }
 }

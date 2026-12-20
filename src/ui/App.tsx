@@ -6,7 +6,7 @@ import { Keypad } from './Keypad';
 import { LayersPanel } from './LayersPanel';
 import { RestoreBanner } from './RestoreBanner';
 import { StatusBar } from './StatusBar';
-import { Toolbar } from './Toolbar';
+import { Ribbon } from './Ribbon';
 import { UpdateBanner } from './UpdateBanner';
 
 export function App({ controller }: { controller: AppController }) {
@@ -24,7 +24,7 @@ export function App({ controller }: { controller: AppController }) {
   return (
     <ControllerContext.Provider value={controller}>
       <div className="app">
-        <Toolbar />
+        <Ribbon />
         <main className="canvas-wrap">
           <canvas ref={canvasRef} className="cad-canvas" data-testid="canvas" />
           <UpdateBanner />

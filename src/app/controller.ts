@@ -23,6 +23,7 @@ import { fitBBox, panBy, screenToWorld, zoomAt, type Camera, type Viewport } fro
 import { applyOrtho } from '../snap/ortho';
 import { ALL_SNAP_MODES, findSnap, type SnapKind, type SnapModes, type SnapResult } from '../snap/osnap';
 import { eraseTool } from '../tools/modify';
+import { tabOfItem, type RibbonTabId } from '../tools/ribbon';
 import type { InstantCommand } from '../tools/registry';
 import type { PromptOption, ToolDef, ToolVars } from '../tools/types';
 import { openTextFile, saveTextFile } from './files';
@@ -86,6 +87,8 @@ export interface UiState {
   /** "Odobrať" toggle: picks and windows remove from the selection (touch alternative to Shift). */
   readonly removeMode: boolean;
   readonly layersOpen: boolean;
+  /** Active ribbon tab: follows the started command, or the user's choice. */
+  readonly ribbonTab: RibbonTabId;
   readonly layers: readonly Layer[];
   readonly currentLayerId: LayerId;
   /** Unsaved drawing found in the autosave at startup (offer to restore it). */
@@ -156,6 +159,7 @@ export class AppController {
       selecting: true,
       removeMode: false,
       layersOpen: false,
+      ribbonTab: 'draw',
       layers: this.doc.layers(),
       currentLayerId: this.doc.currentLayerId,
       restoreOffer: null,
@@ -267,6 +271,10 @@ export class AppController {
   }
 
   // ---- commands from UI ----
+  setRibbonTab(tab: RibbonTabId): void {
+    this.store.set({ ribbonTab: tab });
+  }
+
   startTool(tool: ToolDef): void {
     this.runner.start(tool);
   }
@@ -333,6 +341,7 @@ export class AppController {
   }
 
   instant(cmd: InstantCommand): void {
+    this.showTabOf(cmd);
     switch (cmd) {
       case 'undo':
         return this.undo();
@@ -702,6 +711,12 @@ export class AppController {
     this.store.set({ history: h.length > HISTORY_LIMIT ? h.slice(-HISTORY_LIMIT) : h });
   }
 
+  /** Shows the ribbon tab that holds a command (instant commands have no active tool to follow). */
+  private showTabOf(id: string): void {
+    const tab = tabOfItem(id);
+    if (tab) this.store.set({ ribbonTab: tab });
+  }
+
   private syncRunner(): void {
     const wasActive = this.store.get().activeToolId !== null;
     const active = this.runner.activeTool;
@@ -715,6 +730,7 @@ export class AppController {
       prompt: this.promptText(),
       options: this.runner.options,
       activeToolId: active?.id ?? null,
+      ribbonTab: (active && tabOfItem(active.id)) || this.store.get().ribbonTab,
       lastToolLabel: this.runner.lastToolLabel,
       selectionCount: this.selection.size,
       selecting: this.isSelecting(),
