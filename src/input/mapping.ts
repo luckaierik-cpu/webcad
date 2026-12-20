@@ -53,8 +53,8 @@ const MOUSE: Pick<Record<Gesture, ActionKind>, `mouse.${string}` & Gesture> = {
 const PEN: Pick<Record<Gesture, ActionKind>, `pen.${string}` & Gesture> = {
   'pen.hover': 'aim', // snap preview while hovering (if the device delivers hover)
   'pen.down': 'aim', // touching shows the snap preview too (works without hover)…
-  'pen.move': 'aim',
-  'pen.up': 'pick', // …and lifting the pen confirms the point
+  'pen.move': 'aim', // (a drag beyond TAP_SLOP carries its start: selection window outside point prompts)
+  'pen.up': 'pick', // …and lifting the pen confirms the point (or ends the selection window)
   'pen.leave': 'leave',
 };
 
@@ -100,4 +100,8 @@ export const KEY_MAPPING: Readonly<Record<string, KeyCommand>> = {
   Escape: 'escape',
   Enter: 'enter',
   ' ': 'enter', // AutoCAD: space confirms like Enter
+  Delete: 'erase', // erase the selection
 };
+
+/** Keys that keep their native text-editing meaning while the command line contains text. */
+export const TEXT_EDIT_KEYS: readonly string[] = ['Delete'];

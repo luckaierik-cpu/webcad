@@ -23,6 +23,8 @@ export interface PointerSample {
   readonly pressure: number;
   /** Milliseconds (monotonic). */
   readonly time: number;
+  /** Shift key held. */
+  readonly shift?: boolean;
 }
 
 interface GestureEvent {
@@ -31,6 +33,14 @@ interface GestureEvent {
   readonly dx?: number;
   readonly dy?: number;
   readonly factor?: number;
+  /** Start of the drag this event belongs to (only once the drag exceeded TAP_SLOP). */
+  readonly from?: Vec2;
+  readonly shift?: boolean;
+}
+
+interface PenTrack {
+  readonly start: Vec2;
+  dragging: boolean;
 }
 
 interface TouchTrack {
@@ -51,7 +61,7 @@ export class GestureRecognizer {
   private readonly touches = new Map<number, TouchTrack>();
   private multiActive = false;
   private pinch: { mid: Vec2; dist: number } | null = null;
-  private penContact = new Set<number>();
+  private penContact = new Map<number, PenTrack>();
   private middlePan: Vec2 | null = null;
   private lastMiddleDown = -Infinity;
 
@@ -72,7 +82,7 @@ export class GestureRecognizer {
     const at = vec(s.x, s.y);
     switch (s.kind) {
       case 'down':
-        if (s.button === 0) return [{ gesture: 'mouse.move', at }, { gesture: 'mouse.leftDown', at }];
+        if (s.button === 0) return [{ gesture: 'mouse.move', at }, { gesture: 'mouse.leftDown', at, shift: !!s.shift }];
         if (s.button === 1) {
           if (s.time - this.lastMiddleDown < DOUBLE_CLICK_MS) {
             this.lastMiddleDown = -Infinity;
@@ -104,22 +114,27 @@ export class GestureRecognizer {
 
   private pen(s: PointerSample): GestureEvent[] {
     const at = vec(s.x, s.y);
-    const touching = this.penContact.has(s.id);
+    const track = this.penContact.get(s.id);
+    const touching = track !== undefined;
+    const from = track?.dragging ? track.start : undefined;
     switch (s.kind) {
       case 'down': {
         const contact = (s.buttons & 1) === 1 || s.button === 0 || s.pressure > 0;
         if (!contact) return []; // side/eraser button without contact: ignored
-        this.penContact.add(s.id);
+        this.penContact.set(s.id, { start: at, dragging: false });
         this.cancelTouches(); // a palm or finger gesture in progress yields to the pen
         return [{ gesture: 'pen.down', at }];
       }
       case 'move':
-        if (touching) return [{ gesture: 'pen.move', at }];
+        if (track) {
+          if (!track.dragging && distance(track.start, at) > TAP_SLOP) track.dragging = true;
+          return [{ gesture: 'pen.move', at, ...(track.dragging ? { from: track.start } : {}) }];
+        }
         return s.pressure === 0 && (s.buttons & 1) === 0 ? [{ gesture: 'pen.hover', at }] : [];
       case 'up':
         if (!touching) return [];
         this.penContact.delete(s.id);
-        return [{ gesture: 'pen.up', at }];
+        return [{ gesture: 'pen.up', at, ...(from ? { from } : {}) }];
       case 'cancel':
         this.penContact.delete(s.id);
         return [{ gesture: 'pen.leave', at }];
@@ -162,14 +177,14 @@ export class GestureRecognizer {
         if (distance(t.start, at) <= TAP_SLOP) return [];
         t.dragging = true;
         // The first drag delta covers the slop so panning does not lag behind the finger.
-        return [{ gesture: 'touch.drag', at, dx: at.x - t.start.x, dy: at.y - t.start.y }];
+        return [{ gesture: 'touch.drag', at, dx: at.x - t.start.x, dy: at.y - t.start.y, from: t.start }];
       }
-      return [{ gesture: 'touch.drag', at, dx: at.x - prev.x, dy: at.y - prev.y }];
+      return [{ gesture: 'touch.drag', at, dx: at.x - prev.x, dy: at.y - prev.y, from: t.start }];
     }
     // up / cancel / leave
     const out: GestureEvent[] = [];
     if (s.kind === 'up' && !this.multiActive && this.touches.size === 1) {
-      out.push(t.dragging ? { gesture: 'touch.dragEnd', at: t.pos } : { gesture: 'touch.tap', at: t.start });
+      out.push(t.dragging ? { gesture: 'touch.dragEnd', at: t.pos, from: t.start } : { gesture: 'touch.tap', at: t.start });
     }
     this.touches.delete(s.id);
     if (this.touches.size < 2) this.pinch = null;
@@ -192,18 +207,19 @@ export class GestureRecognizer {
   // ---- mapping ----
   private map(e: GestureEvent, source: PointerSource): InputAction[] {
     const kind: ActionKind = POINTER_MAPPING[this.mode()][e.gesture];
-    const above = vec(e.at.x, e.at.y - TOUCH_CURSOR_OFFSET);
+    const up = (p: Vec2) => vec(p.x, p.y - TOUCH_CURSOR_OFFSET);
+    const shift = e.shift ?? false;
     switch (kind) {
       case 'none':
         return [];
       case 'aim':
-        return [{ type: 'aim', screen: e.at, source, finger: null }];
+        return [{ type: 'aim', screen: e.at, source, finger: null, dragFrom: e.from ?? null }];
       case 'pick':
-        return [{ type: 'pick', screen: e.at, source }];
+        return [{ type: 'pick', screen: e.at, source, from: e.from ?? null, shift }];
       case 'aimAbove':
-        return [{ type: 'aim', screen: above, source, finger: e.at }];
+        return [{ type: 'aim', screen: up(e.at), source, finger: e.at, dragFrom: e.from ? up(e.from) : null }];
       case 'pickAbove':
-        return [{ type: 'pick', screen: above, source }];
+        return [{ type: 'pick', screen: up(e.at), source, from: e.from ? up(e.from) : null, shift }];
       case 'leave':
         return [{ type: 'leave' }];
       case 'pan':

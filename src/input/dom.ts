@@ -71,6 +71,7 @@ export class DomInput {
         buttons: e.buttons,
         pressure: e.pressure,
         time: e.timeStamp,
+        shift: e.shiftKey,
       }),
     );
   }
@@ -87,7 +88,7 @@ export class DomInput {
     const cmd = this.opts.commandLine();
     const focus: KeyFocus =
       target && target === cmd ? 'commandLine' : target?.closest('input, textarea, select') ? 'otherField' : 'none';
-    const action = mapKey(e, focus);
+    const action = mapKey(e, focus, !cmd?.value);
     if (!action) return;
     // Space inside the command line confirms (AutoCAD); never insert it.
     e.preventDefault();

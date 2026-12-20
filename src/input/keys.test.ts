@@ -22,6 +22,11 @@ describe('mapKey', () => {
     expect(mapKey(k('l'), 'commandLine')).toBeNull();
     expect(mapKey(k('Backspace'), 'commandLine')).toBeNull();
   });
+  it('Delete erases the selection unless the command line contains text', () => {
+    expect(mapKey(k('Delete'), 'none')).toEqual({ type: 'command', command: 'erase' });
+    expect(mapKey(k('Delete'), 'commandLine', true)).toEqual({ type: 'command', command: 'erase' });
+    expect(mapKey(k('Delete'), 'commandLine', false)).toBeNull();
+  });
   it('other form fields are left alone', () => {
     expect(mapKey(k('Enter'), 'otherField')).toBeNull();
     expect(mapKey(k('F8'), 'otherField')).toBeNull();

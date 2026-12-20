@@ -40,7 +40,7 @@ describe('pen (default mode)', () => {
       s('up', 'pen', 26, 23),
     );
     expect(types(a)).toEqual(['aim', 'aim', 'aim', 'pick']);
-    expect(a[3]).toEqual({ type: 'pick', screen: { x: 26, y: 23 }, source: 'pen' });
+    expect(a[3]).toEqual({ type: 'pick', screen: { x: 26, y: 23 }, source: 'pen', from: null, shift: false });
   });
   it('pressure value is ignored beyond "touching"', () => {
     const { run } = rec();
@@ -114,15 +114,57 @@ describe('fingers in pen mode', () => {
 describe('finger fallback mode', () => {
   it('tap picks at the finger', () => {
     const { run } = rec('finger');
-    expect(run(s('down', 'touch', 40, 50), s('up', 'touch', 40, 50))).toEqual([{ type: 'pick', screen: { x: 40, y: 50 }, source: 'touch' }]);
+    expect(run(s('down', 'touch', 40, 50), s('up', 'touch', 40, 50))).toEqual([
+      { type: 'pick', screen: { x: 40, y: 50 }, source: 'touch', from: null, shift: false },
+    ]);
   });
   it('drag aims above the finger, lift picks there', () => {
     const { run } = rec('finger');
     const a = run(s('down', 'touch', 100, 200), s('move', 'touch', 100, 230, { buttons: 1 }), s('up', 'touch', 100, 230));
     expect(a).toEqual([
-      { type: 'aim', screen: { x: 100, y: 230 - TOUCH_CURSOR_OFFSET }, source: 'touch', finger: { x: 100, y: 230 } },
-      { type: 'pick', screen: { x: 100, y: 230 - TOUCH_CURSOR_OFFSET }, source: 'touch' },
+      {
+        type: 'aim',
+        screen: { x: 100, y: 230 - TOUCH_CURSOR_OFFSET },
+        source: 'touch',
+        finger: { x: 100, y: 230 },
+        dragFrom: { x: 100, y: 200 - TOUCH_CURSOR_OFFSET },
+      },
+      {
+        type: 'pick',
+        screen: { x: 100, y: 230 - TOUCH_CURSOR_OFFSET },
+        source: 'touch',
+        from: { x: 100, y: 200 - TOUCH_CURSOR_OFFSET },
+        shift: false,
+      },
     ]);
+  });
+});
+
+describe('drag start (selection windows)', () => {
+  it('pen drag beyond the slop carries its start on move and on lift', () => {
+    const { run } = rec();
+    const a = run(
+      s('down', 'pen', 10, 10, { pressure: 0.5, buttons: 1 }),
+      s('move', 'pen', 14, 12, { pressure: 0.5, buttons: 1 }), // within slop
+      s('move', 'pen', 60, 40, { pressure: 0.5, buttons: 1 }),
+      s('up', 'pen', 60, 40),
+    );
+    expect(a.map((x) => (x.type === 'aim' ? x.dragFrom : x.type === 'pick' ? x.from : undefined))).toEqual([
+      null,
+      null,
+      { x: 10, y: 10 },
+      { x: 10, y: 10 },
+    ]);
+  });
+  it('pen tap (no drag) has no start', () => {
+    const { run } = rec();
+    const a = run(s('down', 'pen', 10, 10, { pressure: 0.5, buttons: 1 }), s('up', 'pen', 11, 10));
+    expect(a[1]).toMatchObject({ type: 'pick', from: null });
+  });
+  it('mouse click reports Shift', () => {
+    const { run } = rec();
+    const a = run(s('down', 'mouse', 5, 5, { shift: true }));
+    expect(a[1]).toMatchObject({ type: 'pick', shift: true });
   });
 });
 

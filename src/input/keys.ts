@@ -1,5 +1,5 @@
 import type { InputAction } from './actions';
-import { KEY_MAPPING } from './mapping';
+import { KEY_MAPPING, TEXT_EDIT_KEYS } from './mapping';
 
 export interface KeyLike {
   readonly key: string;
@@ -14,10 +14,12 @@ export type KeyFocus = 'commandLine' | 'otherField' | 'none';
 
 /**
  * Pure keyboard mapping. Returns the action for a key press, or null to let the browser handle it.
- * In the command line, normal typing is native; only Enter / Space / Esc and shortcuts become actions.
+ * In the command line, normal typing is native; only Enter / Space / Esc and shortcuts become actions
+ * (text-editing keys such as Delete stay native while the line contains text).
  */
-export function mapKey(e: KeyLike, focus: KeyFocus): InputAction | null {
+export function mapKey(e: KeyLike, focus: KeyFocus, commandLineEmpty = true): InputAction | null {
   if (focus === 'otherField') return null;
+  if (focus === 'commandLine' && !commandLineEmpty && TEXT_EDIT_KEYS.includes(e.key)) return null;
   const ctrl = e.ctrlKey || e.metaKey;
   const id = ctrl ? `Ctrl+${e.shiftKey ? 'Shift+' : ''}${e.key.toLowerCase()}` : e.key;
   const command = KEY_MAPPING[id];
