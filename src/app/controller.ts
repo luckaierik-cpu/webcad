@@ -2,11 +2,17 @@ import { bboxOfPoints } from '../geometry/bbox';
 import { rectFromCorners } from '../geometry/rect';
 import { isCurve } from '../geometry/shapes';
 import type { Vec2 } from '../geometry/vec';
+import { LoadDocument } from '../commands/documentCommands';
 import { AddLayer, RemoveLayer, SetCurrentLayer, UpdateLayer } from '../commands/layerCommands';
 import { UndoStack } from '../commands/undoStack';
 import { CadDocument } from '../model/document';
 import type { CurveEntity, Entity, EntityId, LayerId } from '../model/entities';
-import { DEFAULT_LAYER_ID, type Layer } from '../model/layer';
+import type { DocumentSnapshot } from '../model/document';
+import { DEFAULT_LAYER_ID, defaultLayer, type Layer } from '../model/layer';
+import { clearAutosave, readAutosave, writeAutosave, type KeyValueStore } from '../io/autosave';
+import { readDxf } from '../io/dxf/reader';
+import { writeDxf } from '../io/dxf/writer';
+import { parseProject, PROJECT_EXTENSION, serializeProject, type ProjectData, type ProjectError } from '../io/project';
 import { entitiesInRect, entityAt, isEditable } from '../model/query';
 import { sk } from '../i18n/sk';
 import type { InputAction, InputMode, KeyCommand, PointerSource } from '../input/actions';
@@ -19,6 +25,7 @@ import { ALL_SNAP_MODES, findSnap, type SnapKind, type SnapModes, type SnapResul
 import { eraseTool } from '../tools/modify';
 import type { InstantCommand } from '../tools/registry';
 import type { PromptOption, ToolDef, ToolVars } from '../tools/types';
+import { openTextFile, saveTextFile } from './files';
 import { Store } from './store';
 import { ToolRunner } from './toolRunner';
 
@@ -26,6 +33,19 @@ const HISTORY_LIMIT = 100;
 /** Maximum layer name length (kept DXF R12 friendly). */
 export const LAYER_NAME_MAX = 31;
 const SETTINGS_KEY = 'webcad.settings.v1';
+/** Autosave runs this long after the last change (PLAN.md 3.10). */
+const AUTOSAVE_DELAY_MS = 1000;
+
+/** localStorage, or null where it is unavailable (some private modes throw on access). */
+function browserStorage(): KeyValueStore | null {
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+}
+
+const stripExtension = (name: string) => name.replace(/\.webcad\.json$|\.json$|\.dxf$/i, '');
 
 interface Settings {
   readonly inputMode: InputMode;
@@ -66,6 +86,10 @@ export interface UiState {
   readonly layersOpen: boolean;
   readonly layers: readonly Layer[];
   readonly currentLayerId: LayerId;
+  /** Unsaved drawing found in the autosave at startup (offer to restore it). */
+  readonly restoreOffer: { readonly savedAt: number; readonly count: number } | null;
+  /** Name of the project file last saved / opened (without extension), or null. */
+  readonly fileName: string | null;
 }
 
 /** Wires document, undo stack, tool runner, snapping, camera and renderer together. */
@@ -97,6 +121,17 @@ export class AppController {
   private dragFrom: Vec2 | null = null;
   private hoverId: EntityId | null = null;
   private readonly vars: ToolVars = { offsetDist: null, filletRadius: 0 };
+  private readonly storage: KeyValueStore | null = browserStorage();
+  /** Drawing changed since it was last saved to or opened from a project file. */
+  private dirty = false;
+  private autosaveTimer: ReturnType<typeof setTimeout> | null = null;
+  private autosaveFailed = false;
+  /** Autosaved drawing waiting for the user's decision; autosave is paused meanwhile. */
+  private pendingRestore: { data: ProjectData; name: string | null } | null = null;
+  private readonly flushOnHide = () => {
+    if (document.visibilityState === 'hidden') this.flushAutosave();
+  };
+  private readonly flushNow = () => this.flushAutosave();
 
   constructor(isTouch: boolean) {
     this.store = new Store<UiState>({
@@ -121,7 +156,10 @@ export class AppController {
       layersOpen: false,
       layers: this.doc.layers(),
       currentLayerId: this.doc.currentLayerId,
+      restoreOffer: null,
+      fileName: null,
     });
+    this.checkAutosave();
     this.runner = new ToolRunner({
       doc: this.doc,
       undoStack: this.undoStack,
@@ -167,9 +205,14 @@ export class AppController {
     this.resizeObserver = new ResizeObserver(measure);
     this.resizeObserver.observe(canvas);
     measure();
+    // Write the pending autosave before the page is hidden or closed (debounce would lose it).
+    document.addEventListener('visibilitychange', this.flushOnHide);
+    window.addEventListener('pagehide', this.flushNow);
   }
 
   detach(): void {
+    document.removeEventListener('visibilitychange', this.flushOnHide);
+    window.removeEventListener('pagehide', this.flushNow);
     this.input?.dispose();
     this.resizeObserver?.disconnect();
     this.renderer = null;
@@ -299,7 +342,194 @@ export class AppController {
         return this.toggleSnap();
       case 'layers':
         return this.setLayersOpen(true);
+      case 'newDrawing':
+        return this.newDrawing();
+      case 'open':
+        return void this.openProject();
+      case 'save':
+        return void this.saveProject();
+      case 'dxfExport':
+        return void this.exportDxf();
+      case 'dxfImport':
+        return void this.importDxf();
     }
+  }
+
+  // ---- files (open / new / import replace the drawing as one undoable step) ----
+  newDrawing(): void {
+    this.loadSnapshot({ layers: [defaultLayer()], entities: [], currentLayerId: DEFAULT_LAYER_ID }, sk.tools.newDrawing);
+    this.setFile(null, false);
+    this.message(sk.messages.newDrawing);
+  }
+
+  async saveProject(): Promise<void> {
+    const base = this.store.get().fileName ?? sk.files.defaultName;
+    const name = await this.saveFile({
+      name: base + PROJECT_EXTENSION,
+      text: serializeProject(this.doc.snapshot(), this.camera),
+      mime: 'application/json',
+      description: sk.tools.save,
+      extension: '.json',
+    });
+    if (name === null) return;
+    this.setFile(stripExtension(name), false);
+    this.message(sk.messages.saved(name));
+  }
+
+  async openProject(): Promise<void> {
+    const file = await this.openFile('.json,application/json', null);
+    if (!file) return;
+    const r = parseProject(file.text);
+    if (!r.ok) return this.message(this.projectErrorText(r.error));
+    this.loadSnapshot(r.data.snapshot, sk.tools.open);
+    this.setFile(stripExtension(file.name), false);
+    if (r.data.view) this.setCamera({ ...r.data.view });
+    else this.zoomExtents();
+    this.message(sk.messages.opened(file.name));
+  }
+
+  async exportDxf(): Promise<void> {
+    const name = await this.saveFile({
+      name: `${this.store.get().fileName ?? sk.files.defaultName}.dxf`,
+      text: writeDxf(this.doc.snapshot()),
+      mime: 'application/dxf',
+      description: sk.tools.dxfExport,
+      extension: '.dxf',
+    });
+    if (name !== null) this.message(sk.messages.exported(name));
+  }
+
+  async importDxf(): Promise<void> {
+    // No accept filter: Android greys out extensions it has no MIME type for.
+    const file = await this.openFile(null, 'windows-1250');
+    if (!file) return;
+    const r = readDxf(file.text, { allocId: () => this.doc.allocId(), allocLayerId: () => this.doc.allocLayerId() });
+    if (!r.ok) {
+      const msg = { binary: sk.messages.dxfBinary, malformed: sk.messages.dxfMalformed, noEntities: sk.messages.dxfNoEntities };
+      return this.message(msg[r.error]);
+    }
+    const d = r.data;
+    this.loadSnapshot(d.snapshot, sk.tools.dxfImport);
+    // An imported drawing is not saved as a project yet.
+    this.setFile(stripExtension(file.name), true);
+    this.message(sk.messages.imported(file.name, d.snapshot.entities.length));
+    const skipped = Object.entries(d.skipped).map(([type, n]) => `${n}× ${type}`);
+    if (skipped.length) this.message(sk.messages.importSkipped(skipped.join(', ')));
+    if (d.degenerate) this.message(sk.messages.importDegenerate(d.degenerate));
+    if (d.paperSpace) this.message(sk.messages.importPaperSpace(d.paperSpace));
+    if (d.foreignUnits !== null) this.message(sk.messages.importUnits(d.foreignUnits));
+    this.message(sk.messages.importUndoHint);
+    if (d.snapshot.entities.length) this.zoomExtents();
+  }
+
+  /** Accepts the autosaved drawing offered at startup. */
+  restoreAutosave(): void {
+    const p = this.pendingRestore;
+    if (!p) return;
+    this.pendingRestore = null;
+    this.store.set({ restoreOffer: null });
+    this.loadSnapshot(p.data.snapshot, sk.files.restore);
+    this.setFile(p.name, true);
+    if (p.data.view) this.setCamera({ ...p.data.view });
+    else this.zoomExtents();
+    this.message(sk.messages.restored);
+  }
+
+  discardAutosave(): void {
+    if (!this.pendingRestore) return;
+    this.pendingRestore = null;
+    this.store.set({ restoreOffer: null });
+    if (this.storage) clearAutosave(this.storage);
+    if (this.dirty) this.scheduleAutosave();
+  }
+
+  /** Writes the autosave now if a write is pending. */
+  flushAutosave(): void {
+    if (!this.autosaveTimer) return;
+    clearTimeout(this.autosaveTimer);
+    this.autosaveTimer = null;
+    this.writeAutosaveNow();
+  }
+
+  private loadSnapshot(s: DocumentSnapshot, label: string): void {
+    if (this.runner.activeTool) this.runner.cancel();
+    this.setSelection([]);
+    this.undoStack.execute(new LoadDocument(s, label));
+  }
+
+  /** Sets the file name and dirty flag after a file operation and saves the state right away. */
+  private setFile(name: string | null, dirty: boolean): void {
+    this.store.set({ fileName: name });
+    this.dirty = dirty;
+    if (this.autosaveTimer) clearTimeout(this.autosaveTimer);
+    this.autosaveTimer = null;
+    this.writeAutosaveNow();
+  }
+
+  private async saveFile(req: Parameters<typeof saveTextFile>[0]): Promise<string | null> {
+    try {
+      return await saveTextFile(req);
+    } catch {
+      this.message(sk.messages.fileReadError);
+      return null;
+    }
+  }
+
+  private async openFile(accept: string | null, legacy: string | null) {
+    try {
+      return await openTextFile(accept, legacy);
+    } catch {
+      this.message(sk.messages.fileReadError);
+      return null;
+    }
+  }
+
+  private projectErrorText(e: ProjectError): string {
+    switch (e.code) {
+      case 'notJson':
+        return sk.messages.projectNotJson;
+      case 'notProject':
+        return sk.messages.projectNotWebcad;
+      case 'newerVersion':
+        return sk.messages.projectNewer(e.version);
+      case 'invalid':
+        return sk.messages.projectInvalid(e.path);
+    }
+  }
+
+  /** Startup: offer a drawing that was changed after its last save (PLAN.md 3.10). */
+  private checkAutosave(): void {
+    const rec = this.storage ? readAutosave(this.storage) : null;
+    if (!rec) return;
+    const parsed = parseProject(rec.project);
+    if (!parsed.ok) return;
+    // Saved (or empty) drawings are not offered: the file holds them. Start with an empty drawing.
+    if (!rec.dirty || parsed.data.snapshot.entities.length === 0) return;
+    this.pendingRestore = { data: parsed.data, name: rec.name };
+    this.store.set({ restoreOffer: { savedAt: rec.savedAt, count: parsed.data.snapshot.entities.length } });
+  }
+
+  private scheduleAutosave(): void {
+    if (this.pendingRestore || !this.storage) return;
+    if (this.autosaveTimer) clearTimeout(this.autosaveTimer);
+    this.autosaveTimer = setTimeout(() => {
+      this.autosaveTimer = null;
+      this.writeAutosaveNow();
+    }, AUTOSAVE_DELAY_MS);
+  }
+
+  private writeAutosaveNow(): void {
+    if (this.pendingRestore || !this.storage) return;
+    const r = writeAutosave(this.storage, {
+      savedAt: Date.now(),
+      dirty: this.dirty,
+      name: this.store.get().fileName,
+      project: serializeProject(this.doc.snapshot(), this.camera),
+    });
+    if (!r.ok && !this.autosaveFailed) {
+      this.message(r.reason === 'quota' ? sk.messages.autosaveQuota : sk.messages.autosaveUnavailable);
+    }
+    this.autosaveFailed = !r.ok;
   }
 
   // ---- layers (all changes are undoable document commands) ----
@@ -446,6 +676,10 @@ export class AppController {
       pendingKind: this.runner.pendingKind,
       layers: this.doc.layers(),
       currentLayerId: this.doc.currentLayerId,
+      dirty: this.dirty,
+      fileName: this.store.get().fileName,
+      restoreOffer: this.store.get().restoreOffer,
+      autosavePending: this.autosaveTimer !== null,
     };
   }
 
@@ -481,6 +715,8 @@ export class AppController {
   }
 
   private onDocChanged(): void {
+    this.dirty = true;
+    this.scheduleAutosave();
     // Drop selected entities that were deleted or became unselectable (hidden/locked layer).
     const keep = [...this.selection].filter((id) => this.isSelectable(id));
     if (keep.length !== this.selection.size) this.setSelection(keep);
