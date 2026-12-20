@@ -175,6 +175,8 @@ Rozsah volieb kreslenia (minimálny, AutoCAD-kompatibilný): KRUŽNICA – stred
 
 ### 3.7 Mobilné ovládanie (najväčšie UX riziko)
 
+> **Aktualizácia 2026-12-20:** primárny vstup je S Pen s hoverom (viď kap. 8, bod 5). Nižšie opísaný režim pre prst/pasívne pero je záložný režim v nastaveniach.
+
 Na dotyku neexistuje „hover“, takže nie je čo prichytiť pred kliknutím. Návrh:
 - **Jeden prst – ťahanie počas promptu na bod:** zobrazí sa nitkový kríž **posunutý ~60 px nad prst** (prst ho nezakrýva) s osnap značkou; **zdvihnutie prsta = potvrdenie bodu**. Krátky ťuk = bod priamo na mieste ťuku (so snapom).
 - **Jeden prst – ťahanie mimo príkazu:** výberové okno (zľava = okno, sprava = prekríženie) – M2.
@@ -294,7 +296,13 @@ Odhad rozsahu: M1 najväčší (infraštruktúra), M2 geometricky najnáročnej�
 2. **CAD program na overenie DXF:** **AutoCAD** (overuje používateľ). V kontajneri automaticky ezdxf audit + LibreCAD render; DXF R12 bude cielene odladený na AutoCAD (správne TABLES, DIMENSION s anonymným blokom `*D`, `$DIMSTYLE`).
 3. **Desatinný oddeľovač:** v kótach čiarka podľa STN (`Ø12,5`), v príkazovom riadku bodka.
 4. **Aliasy:** podľa tabuľky v 3.4.
-5. **Mobilné ovládanie:** podľa 3.7 (platí, ak nebudú pripomienky).
+5. **Mobilné ovládanie – cieľové zariadenie: Samsung Galaxy S26 Ultra so S Pen** (aktívne pero, hover áno, Bluetooth nie):
+   - Prvý krok M1 je diagnostická stránka `/pen-test/` (pointerType, pressure, tilt, buttons/button, hover, log 20 udalostí, kopírovanie výsledkov). **Finálne mapovanie ovládania sa nastaví až podľa výsledkov z telefónu.**
+   - **Hover pera je primárny spôsob náhľadu osnapu** – optimalizovať na plynulosť (značka bez oneskorenia, aktualizácia UI max. raz za snímku).
+   - **Bočné tlačidlo pera nie je povinné** (systém ho môže zachytiť pre Air Command). Enter, Esc a kontextové menu sú vždy dostupné ako tlačidlá na obrazovke; tlačidlo pera je len skratka navyše.
+   - **Tlak pera sa ignoruje**; `pressure > 0` = „dotyk“.
+   - Režim pasívne pero/prst (posunutý kríž nad prstom, kap. 3.7) zostáva len ako **záloha v nastaveniach**.
+   - Rozloženie primárne **na výšku pre šírku ~412 CSS px**, na šírku sekundárne.
 6. **CAM:** cieľový riadiaci systém je **Heidenhain TNC 640 Klartext**; CAM fáza nadviaže na repozitár `luckaierik-cpu/tnc640-klartext`.
 
 ---
