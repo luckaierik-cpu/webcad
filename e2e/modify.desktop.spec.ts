@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { command, open, state, toPage, type Vec } from './helpers';
+import { command, open, state, toPage, type Vec, tapTool } from './helpers';
 
 test.beforeEach(async ({ page }) => open(page));
 
@@ -52,7 +52,7 @@ test('click adds, Shift+click removes from the selection', async ({ page }) => {
 test('POSUN with a pre-selection: base point and displacement', async ({ page }) => {
   await drawing(page);
   await clickWorld(page, { x: 20, y: 0 });
-  await page.locator('[data-tool="move"]').click();
+  await tapTool(page, 'move');
   await expect(page.getByTestId('prompt')).toHaveText('Základný bod:');
   await command(page, '0,0', '@0,-5');
   const l = (await state(page)).entities.find((e) => (e as unknown as Line).p1.x === 0 && (e as unknown as Line).p1.y === -5);
@@ -86,7 +86,7 @@ test('ZAOBLI R5 on a 100×50 rectangle (Polomer, Lomená čiara)', async ({ page
 
 test('objects on a locked layer cannot be selected; hidden layer is not drawn/selectable', async ({ page }) => {
   await drawing(page);
-  await page.locator('[data-tool="layers"]').click();
+  await tapTool(page, 'layers');
   await page.locator('.layer-row').first().locator('[data-action="lock"]').click();
   await page.locator('[data-action="close-layers"]').click();
   await clickWorld(page, { x: 20, y: 0 });

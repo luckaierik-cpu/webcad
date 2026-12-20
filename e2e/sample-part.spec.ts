@@ -15,7 +15,7 @@ import { copyFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { dimensionGeometry, dimensionValue } from '../src/geometry/dimension';
 import type { AnyShape, DimensionShape } from '../src/geometry/shapes';
-import { open, pen, state, toPage, touchSession, withoutSavePicker, history, keypad, type DebugState, type Vec } from './helpers';
+import { open, pen, state, toPage, touchSession, withoutSavePicker, history, keypad, tapTool, type DebugState, type Vec } from './helpers';
 
 const TOL = 1e-3;
 const UPDATE = process.env.UPDATE_SAMPLE === '1';
@@ -27,7 +27,7 @@ type P = { x: number; y: number };
 
 // ---------------------------------------------------------------- UI helpers (user actions only)
 
-const tool = (page: Page, id: string) => page.locator(`[data-tool="${id}"]`).tap();
+const tool = (page: Page, id: string) => tapTool(page, id);
 const option = (page: Page, id: string) => page.locator(`[data-option="${id}"]`).tap();
 
 /** Closes the "ready for offline use" banner the first visit shows (as the user would). */

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { keypad, open, pen, state, toPage } from './helpers';
+import { keypad, open, pen, state, toPage, tapTool } from './helpers';
 
 test.beforeEach(async ({ page }) => open(page));
 
@@ -26,7 +26,7 @@ test('pen drag left → right = window selection; Zmazať erases it', async ({ p
   await p.drag(await toPage(page, { x: -5, y: 25 }), await toPage(page, { x: 45, y: -5 }));
   await p.close();
   expect((await state(page)).selection).toHaveLength(2);
-  await page.locator('[data-tool="erase"]').tap();
+  await tapTool(page, 'erase');
   expect((await state(page)).entities).toHaveLength(1);
 });
 
@@ -45,14 +45,14 @@ test('pen drag right → left = crossing selection; "Odobrať" removes with a ta
 });
 
 test('acceptance: rectangle @100,50 via keypad, ZAOBLI R5 corners with pen tap', async ({ page }) => {
-  await page.locator('[data-tool="rect"]').tap();
+  await tapTool(page, 'rect');
   await keypad(page, '0,0');
   await keypad(page, '@100,50');
-  await page.locator('[data-tool="fillet"]').tap();
+  await tapTool(page, 'fillet');
   await page.locator('[data-option="radius"]').tap();
   await keypad(page, '5');
   await page.locator('[data-option="polyline"]').tap();
-  await page.locator('[data-tool="zoom-extents"]').tap();
+  await tapTool(page, 'zoom-extents');
   const edge = await toPage(page, { x: 50, y: 0.5 });
   const p = await pen(page);
   await p.tap(edge.x, edge.y);
@@ -64,7 +64,7 @@ test('acceptance: rectangle @100,50 via keypad, ZAOBLI R5 corners with pen tap',
 });
 
 test('layers panel: new layer, current, color, visibility, lock – all undoable', async ({ page }) => {
-  await page.locator('[data-tool="layers"]').tap();
+  await tapTool(page, 'layers');
   const panel = page.getByTestId('layers-panel');
   await expect(panel).toBeVisible();
   await page.locator('[data-action="new-layer"]').tap();
@@ -87,7 +87,7 @@ test('layers panel: new layer, current, color, visibility, lock – all undoable
   await row.locator('[data-action="rename"]').blur();
   expect((await state(page)).layers[1]!.name).toBe('Osi');
   // Every change is one undo step.
-  for (let i = 0; i < 4; i++) await page.locator('[data-tool="undo"]').tap();
+  for (let i = 0; i < 4; i++) await tapTool(page, 'undo');
   s = await state(page);
   expect(s.layers[1]).toMatchObject({ name: 'Vrstva1', color: 7, visible: true, locked: false });
   // Touch targets ≥ 44 px.
@@ -100,7 +100,7 @@ test('layers panel: new layer, current, color, visibility, lock – all undoable
 
 test('a layer with objects cannot be deleted; an empty one can', async ({ page }) => {
   await cmd(page, 'L', '0,0', '10,0', '');
-  await page.locator('[data-tool="layers"]').tap();
+  await tapTool(page, 'layers');
   await expect(page.locator('.layer-row').first().locator('[data-action="remove"]')).toBeDisabled();
   await page.locator('[data-action="new-layer"]').tap();
   await page.locator('.layer-row').nth(1).locator('[data-action="remove"]').tap();

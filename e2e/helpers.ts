@@ -1,4 +1,5 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
+import { tabOfItem } from '../src/tools/ribbon';
 
 export interface Vec {
   x: number;
@@ -111,4 +112,31 @@ export async function pen(page: Page) {
     },
     close: () => cdp.detach(),
   };
+}
+
+const FIXED_MENU: Record<string, string> = { undo: 'undo', redo: 'redo', layers: 'layers', 'zoom-extents': 'zoom-extents' };
+
+/**
+ * Taps a ribbon button the way the user does: opens its tab if needed, then the "more" popover if the
+ * button did not fit into the row. Fixed buttons (undo, redo, layers, zoom) that do not fit at the
+ * current width are taken from the ··· menu.
+ */
+export async function tapTool(page: Page, id: string): Promise<void> {
+  const btn = page.locator(`.ribbon [data-tool="${id}"]`).first();
+  if (id in FIXED_MENU) {
+    if (await btn.isVisible()) return press(btn);
+    await press(page.locator('[data-action="menu"]'));
+    return press(page.locator(`[data-menu="${FIXED_MENU[id]}"]`));
+  }
+  const tab = tabOfItem(id);
+  if (!(await btn.isVisible()) && tab) await press(page.locator(`.ribbon [data-tab="${tab}"]`));
+  if (!(await btn.isVisible())) await press(page.locator('.ribbon [data-ribbon="more"]'));
+  await press(btn);
+}
+
+/** Tap on touch devices (the mobile projects), click on the desktop project. */
+async function press(l: Locator): Promise<void> {
+  const touch = await l.page().evaluate(() => navigator.maxTouchPoints > 0);
+  if (touch) await l.tap();
+  else await l.click();
 }

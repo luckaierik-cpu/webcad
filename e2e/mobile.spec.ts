@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { keypad, open, pen, state, toPage, touchSession } from './helpers';
+import { keypad, open, pen, state, toPage, touchSession, tapTool } from './helpers';
 
 test.beforeEach(async ({ page }) => open(page));
 
@@ -9,26 +9,16 @@ async function setMode(page: Page, mode: 'pen' | 'finger') {
   await page.getByRole('dialog').getByRole('button', { name: 'Zavrieť' }).tap();
 }
 
-test('portrait 412 px: keypad and all toolbar buttons fit without scrolling', async ({ page }) => {
+test('portrait 412 px: keypad and the ribbon fit without scrolling (details: ribbon.spec.ts)', async ({ page }) => {
   await expect(page.getByTestId('keypad')).toBeVisible();
   await expect(page.locator('[data-key="@"]')).toBeVisible();
   await expect(page.locator('[data-key="<"]')).toBeVisible();
-  const overflow = await page.locator('.toolbar').evaluate((el) => el.scrollWidth - el.clientWidth);
+  const overflow = await page.locator('.ribbon').evaluate((el) => el.scrollWidth - el.clientWidth);
   expect(overflow).toBeLessThanOrEqual(0);
   // The whole page must fit the 412 px viewport (no horizontal overflow anywhere).
   const pageOverflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(pageOverflow).toBeLessThanOrEqual(0);
-  const ids = ['line', 'pline', 'rect', 'circle', 'arc', 'layers', 'zoom-extents', 'undo', 'redo'];
-  ids.push('erase', 'move', 'copy', 'rotate', 'mirror', 'offset', 'trim', 'extend', 'fillet');
-  ids.push('dimLinear', 'dimAligned', 'dimRadius', 'dimDiameter', 'newDrawing', 'open', 'save', 'dxfExport', 'dxfImport');
   const vw = page.viewportSize()!.width;
-  for (const id of ids) {
-    const box = (await page.locator(`[data-tool="${id}"]`).boundingBox())!;
-    expect(box.x).toBeGreaterThanOrEqual(0);
-    expect(box.x + box.width).toBeLessThanOrEqual(vw + 0.5);
-    expect(box.width).toBeGreaterThanOrEqual(44);
-    expect(box.height).toBeGreaterThanOrEqual(44);
-  }
   const settings = (await page.locator('[data-action="settings"]').boundingBox())!;
   expect(settings.x + settings.width).toBeLessThanOrEqual(vw + 0.5);
   const canvas = (await page.getByTestId('canvas').boundingBox())!;
@@ -36,7 +26,7 @@ test('portrait 412 px: keypad and all toolbar buttons fit without scrolling', as
 });
 
 test('rectangle @100,50 using toolbar and keypad only', async ({ page }) => {
-  await page.locator('[data-tool="rect"]').tap();
+  await tapTool(page, 'rect');
   await expect(page.getByTestId('prompt')).toHaveText('Prvý roh:');
   await keypad(page, '0,0');
   await keypad(page, '@100,50');
@@ -46,10 +36,10 @@ test('rectangle @100,50 using toolbar and keypad only', async ({ page }) => {
 });
 
 test('pen: hover previews the endpoint snap, tap enters the snapped point', async ({ page }) => {
-  await page.locator('[data-tool="rect"]').tap();
+  await tapTool(page, 'rect');
   await keypad(page, '0,0');
   await keypad(page, '@100,50');
-  await page.locator('[data-tool="line"]').tap();
+  await tapTool(page, 'line');
   const corner = await toPage(page, { x: 100, y: 50 });
   const p = await pen(page);
   await p.hover(corner.x + 3, corner.y + 2);
@@ -63,7 +53,7 @@ test('pen: hover previews the endpoint snap, tap enters the snapped point', asyn
 });
 
 test('pen mode: one finger pans (never draws), finger tap does nothing', async ({ page }) => {
-  await page.locator('[data-tool="circle"]').tap();
+  await tapTool(page, 'circle');
   const box = (await page.getByTestId('canvas').boundingBox())!;
   const c = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
   await page.touchscreen.tap(c.x, c.y);
@@ -87,7 +77,7 @@ test('toolbar tap right after a fast one-finger pan is not swallowed by a browse
   for (let i = 1; i <= 8; i++) await t.send('touchMove', [{ x: from.x, y: from.y + i * 6, id: 1 }]);
   await t.send('touchEnd', []); // lifted at full speed
   await t.close();
-  await page.locator('[data-tool="circle"]').tap();
+  await tapTool(page, 'circle');
   expect((await state(page)).activeTool).toBe('circle');
 });
 
@@ -115,7 +105,7 @@ test('two-finger pinch zooms and pans', async ({ page }) => {
 });
 
 test('context menu: Enter finishes a polyline, options are listed', async ({ page }) => {
-  await page.locator('[data-tool="pline"]').tap();
+  await tapTool(page, 'pline');
   await keypad(page, '0,0');
   await keypad(page, '50,0');
   await keypad(page, '50,50');
@@ -132,7 +122,7 @@ test('context menu: Enter finishes a polyline, options are listed', async ({ pag
 test('finger fallback mode (settings): tap = point, drag = cursor 60 px above the finger; persists', async ({ page }) => {
   await setMode(page, 'finger');
   expect((await state(page)).inputMode).toBe('finger');
-  await page.locator('[data-tool="line"]').tap();
+  await tapTool(page, 'line');
   const box = (await page.getByTestId('canvas').boundingBox())!;
   const start = { x: box.x + box.width / 2, y: box.y + box.height / 2 - 20 };
   await page.touchscreen.tap(start.x - 50, start.y);

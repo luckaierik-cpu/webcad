@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { command, open, state, toPage } from './helpers';
+import { command, open, state, toPage, tapTool } from './helpers';
 
 test.beforeEach(async ({ page }) => open(page));
 
@@ -70,10 +70,10 @@ test('undo / redo with keyboard and toolbar', async ({ page }) => {
   await command(page, 'C', '0,0', '20');
   await page.locator('body').press('Control+z');
   expect((await state(page)).entities).toHaveLength(1);
-  await page.locator('[data-tool="undo"]').click();
+  await tapTool(page, 'undo');
   expect((await state(page)).entities).toHaveLength(0);
   await page.locator('body').press('Control+y');
-  await page.locator('[data-tool="redo"]').click();
+  await tapTool(page, 'redo');
   expect((await state(page)).entities).toHaveLength(2);
 });
 
