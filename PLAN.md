@@ -257,7 +257,7 @@ Na dotyku neexistuje „hover“, takže nie je čo prichytiť pred kliknutím. 
 - **Vitest (unit)**: celá `geometry/` (cieľ: každá verejná funkcia má testy vrátane hraničných prípadov), parser súradníc, aliasy, UndoStack, nástroje cez podsunuté vstupy (napr. „REC, 0,0, @100,50“ → uzavretá polyline 100×50), DXF writer (snapshot + round-trip), JSON migrácie.
 - **Playwright (E2E)**, projekty `desktop-chromium` a `mobile` (emulácia Pixel 7, `hasTouch`):
   - M1: načítanie, nakreslenie obdĺžnika cez príkazový riadok, undo/redo, zoom kolieskom, pan.
-  - M2: výber oknom, ZAOBLI R5 polyline.
+  - M2: výber oknom/prekrížením (myš aj ťahanie perom), ZMAZAT, POSUN, ORIEZNI, ZAOBLI R5 polyline, panel vrstiev.
   - M3: kóta, export DXF (zachytenie stiahnutia + kontrola obsahu), uloženie/otvorenie JSON, obnova z autosave.
   - Pinch: Playwright nemá API na viac prstov → syntetické `PointerEvent`y / CDP `Input.dispatchTouchEvent`. Je to emulácia, nie reálne zariadenie.
 - `npm test` = Vitest; `npm run test:e2e` = Playwright (spúšťam po každom milníku; do `npm test` ho nedávam, aby bol rýchly – ak chceš oba v `npm test`, upravím).
@@ -339,6 +339,21 @@ Spracovanie vstupu je samostatný modul `src/input/`:
 - [ ] **Doladiť mapovanie podľa /pen-test** – po dodaní úplných výsledkov (hover: či prichádza a s akým `pointerType`/frekvenciou; bočné tlačidlo: hodnoty `button`/`buttons`, Air Command; správanie dlane). Zmeny len v `src/input/mapping.ts` (prípadne `gestures.ts`).
 
 ---
+
+## 8b. M2 – spresnenia pri implementácii (2026-12-20)
+
+Správanie, ktoré PLAN.md neurčoval presne; zvolené podľa AutoCAD-u, prípadne ako vedomé obmedzenie:
+
+- **Výber:** ťuk/klik = objekt v clone; ťuk do prázdna = 1. roh okna, ďalší ťuk = 2. roh. **Ťahanie perom** (mimo promptu na bod) = okno od miesta dotyku. Myš: klik–klik (ako v AutoCADe). Záložný režim prst: ťahanie = okno s krížom 60 px nad prstom. Smer: zľava doprava = okno (plná modrá, úplne vnútri), sprava doľava = prekríženie (prerušovaná zelená, vnútri alebo dotyk). Kružnica, ktorá okno celé obopína bez dotyku, sa prekrížením nevyberie (ako v AutoCADe).
+- **Odobratie z výberu:** Shift+klik (desktop) a prepínač **„Odobrať“** v riadku volieb (dotyk); vypne sa po skončení príkazu alebo zrušení výberu. Esc zruší rozpracované okno, potom príkaz, potom výber. Kláves **Delete** zmaže výber (v príkazovom riadku len keď je prázdny).
+- **Predvýber** sa použije hneď pri „Vyberte objekty:“; po skončení príkazu sa výber zruší.
+- **ORIEZNI (rýchly režim):** reznou hranou sú všetky viditeľné objekty (aj na zamknutej vrstve). Dotyčnica sa počíta ako rez. Rez v koncovom bode samotného objektu sa ignoruje. Objekt, ktorý nepretína nič, sa **zmaže** (správanie AutoCAD-u v rýchlom režime). Kružnicu/uzavretú polyline s jediným rezom orezať nemožno (hlásenie).
+- **PREDLZ:** predlžuje sa koniec bližší k ťuknutiu k najbližšej hranici; hranica, ktorej sa koniec už dotýka, sa preskočí. Kružnicu a uzavretú polyline predĺžiť nemožno.
+- **ODSAD:** výsledok na vrstve zdrojového objektu; vzdialenosť sa pamätá. Vnútorné odsadenie oblúka/kružnice s polomerom ≤ vzdialenosti → hlásenie, nič sa nepridá. Polyline, ktorej odsadenie by sa prevrátilo alebo samo pretlo, **vráti hlásenie namiesto chybnej geometrie** (riziko 2: samopretnutia sa neodstraňujú).
+- **ZAOBLI:** podporované úsečka–úsečka, úsečka–oblúk, oblúk–oblúk, dva susedné segmenty jednej polyline a voľba `P` (všetky rohy polyline). Rovnobežné úsečky → polkružnica s priemerom = vzdialenosť, na konci prvej úsečky bližšie k ťuknutiu (polomer sa ignoruje, ako v AutoCADe). Kolineárne → hlásenie. R0 → ostrý roh. **Nepodporované (hlásenie):** kružnica, úsečka + segment inej polyline, nesusedné segmenty. Rohy polyline susediace s oblúkovým segmentom sa pri `P` preskočia a spočítajú. Oblúk zaoblenia ide na vrstvu objektov, ak je spoločná, inak na aktuálnu.
+- **Voľby ZAOBLI:** `Polomer` má skratku **R**, `Lomená čiara` skratku **P** (podľa 3.8; prvé písmená by kolidovali).
+- **Vrstvy:** názov max. 31 znakov, unikátny bez ohľadu na veľkosť písmen; vrstvu „0“ nemožno premenovať ani zmazať; zmazať možno len prázdnu, neaktuálnu vrstvu. Nová vrstva nie je automaticky aktuálna. Všetky zmeny vrstiev (aj aktuálna vrstva) sú krokom Späť/Znovu. Objekty na zamknutej vrstve sa kreslia stlmene, nedajú sa vybrať ani upraviť, ale slúžia na uchopenie a ako hrany.
+- **Návrh (neimplementované, nie je v PLAN.md):** presun objektov do inej vrstvy (vlastnosti objektu), uzly (grips).
 
 ## 9. Neskôr – návrh (teraz sa NEIMPLEMENTUJE)
 
