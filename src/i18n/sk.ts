@@ -270,8 +270,11 @@ export const sk = {
     endpoint: 'Koncový bod',
     midpoint: 'Stred úsečky',
     center: 'Stred',
+    quadrant: 'Kvadrant',
     intersection: 'Priesečník',
     perpendicular: 'Kolmica',
+    tangent: 'Dotyčnica',
+    nearest: 'Najbližší bod',
   },
   status: {
     ortho: 'ORTO',

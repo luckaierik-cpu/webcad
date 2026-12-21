@@ -1,5 +1,5 @@
-import { angleOf, ccwSweep, normalizeAngle } from './angle';
-import { arcShape, type ArcShape } from './shapes';
+import { angleOf, ccwSweep, isAngleInCcwRange, normalizeAngle } from './angle';
+import { arcShape, type ArcShape, type CircleShape } from './shapes';
 import { EPS_POINT, EPS_REL } from './tolerance';
 import { add, cross, fromPolar, length, sub, vec, type Vec2 } from './vec';
 
@@ -8,6 +8,16 @@ export const arcStartPoint = (a: ArcShape): Vec2 => pointOnCircle(a.center, a.r,
 export const arcEndPoint = (a: ArcShape): Vec2 => pointOnCircle(a.center, a.r, a.end);
 export const arcSweep = (a: ArcShape): number => ccwSweep(a.start, a.end);
 export const arcMidPoint = (a: ArcShape): Vec2 => pointOnCircle(a.center, a.r, a.start + arcSweep(a) / 2);
+
+/** Quadrant points (0°, 90°, 180°, 270°) of a circle, or those lying on an arc's CCW range. */
+export function quadrantPoints(c: CircleShape | ArcShape): Vec2[] {
+  const out: Vec2[] = [];
+  for (let k = 0; k < 4; k++) {
+    const a = (k * Math.PI) / 2;
+    if (c.kind === 'circle' || isAngleInCcwRange(a, c.start, c.end)) out.push(pointOnCircle(c.center, c.r, a));
+  }
+  return out;
+}
 export const arcLength = (a: ArcShape): number => a.r * arcSweep(a);
 
 /** Circle through three points; null when the points are (nearly) collinear or coincident. */

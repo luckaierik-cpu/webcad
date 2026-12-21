@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { arcEndPoint, arcFrom3Points, arcFromStartCenterEnd, arcLength, arcMidPoint, arcStartPoint, circumcenter } from './arc';
+import { arcEndPoint, arcFrom3Points, arcFromStartCenterEnd, arcLength, arcMidPoint, arcStartPoint, circumcenter, quadrantPoints } from './arc';
+import { arcShape, circleShape } from './shapes';
 import { expectPoint } from './testutil';
 import { vec } from './vec';
 
@@ -35,5 +36,32 @@ describe('arc', () => {
     expect(a.r).toBe(10);
     expectPoint(arcEndPoint(a), 0, 10);
     expect(arcFromStartCenterEnd(vec(0, 0), vec(0, 0), vec(1, 1))).toBeNull();
+  });
+});
+
+describe('quadrantPoints', () => {
+  it('circle: four points at 0°, 90°, 180°, 270°', () => {
+    const q = quadrantPoints(circleShape(vec(1, 2), 5));
+    expect(q).toHaveLength(4);
+    expectPoint(q[0], 6, 2);
+    expectPoint(q[1], 1, 7);
+    expectPoint(q[2], -4, 2);
+    expectPoint(q[3], 1, -3);
+  });
+  it('arc: only quadrants on its CCW range, endpoints included', () => {
+    const q = quadrantPoints(arcShape(vec(0, 0), 10, 0, Math.PI / 2));
+    expect(q).toHaveLength(2);
+    expectPoint(q[0], 10, 0);
+    expectPoint(q[1], 0, 10);
+  });
+  it('arc crossing 0/2π keeps 270°, 0° and 90°', () => {
+    const q = quadrantPoints(arcShape(vec(0, 0), 10, (3 * Math.PI) / 2, Math.PI / 2));
+    expect(q).toHaveLength(3);
+    expectPoint(q[0], 10, 0);
+    expectPoint(q[1], 0, 10);
+    expectPoint(q[2], 0, -10);
+  });
+  it('short arc between quadrants has none', () => {
+    expect(quadrantPoints(arcShape(vec(0, 0), 10, 0.1, 0.2))).toHaveLength(0);
   });
 });

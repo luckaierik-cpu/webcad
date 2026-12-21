@@ -21,7 +21,7 @@ import { APERTURE_PX } from '../input/mapping';
 import { CanvasRenderer, type CursorState, type SelectionRect } from '../render/canvasRenderer';
 import { fitBBox, panBy, screenToWorld, zoomAt, type Camera, type Viewport } from '../render/camera';
 import { applyOrtho } from '../snap/ortho';
-import { ALL_SNAP_MODES, findSnap, type SnapKind, type SnapModes, type SnapResult } from '../snap/osnap';
+import { DEFAULT_SNAP_MODES, findSnap, type SnapKind, type SnapModes, type SnapResult } from '../snap/osnap';
 import { eraseTool } from '../tools/modify';
 import { tabOfItem, type RibbonTabId } from '../tools/ribbon';
 import type { InstantCommand } from '../tools/registry';
@@ -147,7 +147,7 @@ export class AppController {
       commandText: '',
       ortho: false,
       snapEnabled: true,
-      snapModes: ALL_SNAP_MODES,
+      snapModes: DEFAULT_SNAP_MODES,
       cursorWorld: null,
       canUndo: false,
       canRedo: false,

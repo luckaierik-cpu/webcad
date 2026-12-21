@@ -160,6 +160,7 @@ Rozsah volieb kreslenia (minimálny, AutoCAD-kompatibilný): KRUŽNICA – stred
 
 - Režimy: Koncový bod, Stred úsečky (aj stred segmentu polyline/oblúka), Stred kružnice/oblúka, Priesečník, Kolmica (voči bázovému bodu aktuálneho promptu).
 - Priorita pri zhode: koncový bod > priesečník > stred > kolmica > voľný bod; v rámci typu najbližší.
+- **Doplnené 2026-12-21 (požiadavka používateľa):** Kvadrant (0°/90°/180°/270° kružnice a oblúka, aj oblúkového segmentu lomenej), Dotyčnica (z bázového bodu promptu ku kružnici/oblúku) a Najbližší bod (na úsečke, kružnici, oblúku). Najbližší bod je predvolene **vypnutý** (ako v AutoCADe) – inak by chytal každý bod pri čiare a prebíjal ORTO; zapína sa v menu ▾ pri UCHOP. Priorita: koncový bod > priesečník > stred úsečky > {kvadrant, dotyčnica, stred ťuknutý priamo – vyhrá bližší} > kolmica > najbližší bod > stred cez obvod kružnice. Značky: kosoštvorec, kruh s dotyčnicou, presýpacie hodiny.
 - Clona (aperture) v **obrazovkových px**: myš 10 px, dotyk 24 px (prst je nepresný).
 - Značky v štýle AutoCAD-u (štvorec, trojuholník, kruh, krížik, symbol kolmice) + tooltip po slovensky.
 - ORTO: bod sa premietne na vodorovnú/zvislú os cez bázový bod; zadané súradnice ORTO neovplyvní (ako v AutoCADe).

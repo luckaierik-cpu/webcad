@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { keypad, open, pen, state, toPage, touchSession, tapTool } from './helpers';
+import { keypad, open, pen, state, toPage, touchSession, tapTool, type Vec } from './helpers';
 
 test.beforeEach(async ({ page }) => open(page));
 
@@ -153,4 +153,53 @@ test('landscape (secondary): Enter, Esc, the menu and all tools stay reachable',
     expect((await tool.boundingBox())!.width).toBeGreaterThanOrEqual(44);
   }
   expect((await page.getByTestId('canvas').boundingBox())!.height).toBeGreaterThan(200);
+});
+
+test('snap menu: nearest (off by default), quadrant and tangent with the pen', async ({ page }) => {
+  await page.getByRole('button', { name: 'Režimy uchopenia' }).tap();
+  const menu = page.getByRole('menu');
+  for (const label of ['Koncový bod', 'Kvadrant', 'Dotyčnica', 'Najbližší bod']) await expect(menu.getByText(label)).toBeVisible();
+  const nearest = menu.getByRole('checkbox', { name: 'Najbližší bod' });
+  await expect(nearest).not.toBeChecked();
+  await expect(menu.getByRole('checkbox', { name: 'Kvadrant' })).toBeChecked();
+  await expect(menu.getByRole('checkbox', { name: 'Dotyčnica' })).toBeChecked();
+  const box = (await menu.locator('label').filter({ hasText: 'Najbližší bod' }).boundingBox())!;
+  expect(box.height).toBeGreaterThanOrEqual(44);
+  await nearest.tap();
+  await menu.getByRole('button', { name: 'Zavrieť' }).tap();
+  await expect(menu).toBeHidden();
+
+  await tapTool(page, 'circle');
+  await keypad(page, '0,0');
+  await keypad(page, '20');
+  await tapTool(page, 'zoom-extents');
+  await tapTool(page, 'line');
+  await keypad(page, '80,0');
+  const p = await pen(page);
+  // Tangent from (80,0) to the circle: at angle acos(20/80) below the X axis (the top of the canvas
+  // may be covered by the offline banner).
+  const a = -Math.acos(20 / 80);
+  const t = await toPage(page, { x: 20 * Math.cos(a), y: 20 * Math.sin(a) });
+  await p.hover(t.x + 3, t.y + 2);
+  await expect.poll(async () => (await state(page)).snap?.kind).toBe('tangent');
+  await p.tap(t.x + 3, t.y + 2);
+  // Quadrant at the bottom of the circle.
+  const q = await toPage(page, { x: 0, y: -20 });
+  await p.hover(q.x + 3, q.y + 2);
+  await expect.poll(async () => (await state(page)).snap?.kind).toBe('quadrant');
+  await p.tap(q.x + 3, q.y + 2);
+  // Nearest point on the circle, away from other snaps (45° below the X axis on the left).
+  const n = await toPage(page, { x: -20 * Math.SQRT1_2, y: -20 * Math.SQRT1_2 });
+  await p.hover(n.x - 3, n.y + 3);
+  await expect.poll(async () => (await state(page)).snap?.kind).toBe('nearest');
+  await p.tap(n.x - 3, n.y + 3);
+  await p.close();
+  await page.locator('[data-key="esc"]').tap();
+  const lines = (await state(page)).entities.filter((e) => e.kind === 'line') as unknown as { p1: Vec; p2: Vec }[];
+  expect(lines).toHaveLength(3);
+  expect(lines[0]!.p2.x).toBeCloseTo(20 * Math.cos(a), 9);
+  expect(lines[0]!.p2.y).toBeCloseTo(20 * Math.sin(a), 9);
+  expect(lines[1]!.p2.x).toBeCloseTo(0, 9);
+  expect(lines[1]!.p2.y).toBeCloseTo(-20, 9);
+  expect(Math.hypot(lines[2]!.p2.x, lines[2]!.p2.y)).toBeCloseTo(20, 9);
 });

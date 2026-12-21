@@ -351,6 +351,26 @@ export class CanvasRenderer {
         ctx.lineTo(p.x, p.y);
         ctx.lineTo(p.x, p.y + r);
         break;
+      case 'quadrant': // diamond
+        ctx.moveTo(p.x, p.y - r);
+        ctx.lineTo(p.x + r, p.y);
+        ctx.lineTo(p.x, p.y + r);
+        ctx.lineTo(p.x - r, p.y);
+        ctx.closePath();
+        break;
+      case 'tangent': // circle with a tangent line on top
+        ctx.moveTo(p.x + r * 0.7, p.y);
+        ctx.arc(p.x, p.y, r * 0.7, 0, Math.PI * 2);
+        ctx.moveTo(p.x - r, p.y - r * 0.7);
+        ctx.lineTo(p.x + r, p.y - r * 0.7);
+        break;
+      case 'nearest': // hourglass
+        ctx.moveTo(p.x - r, p.y - r);
+        ctx.lineTo(p.x + r, p.y - r);
+        ctx.lineTo(p.x - r, p.y + r);
+        ctx.lineTo(p.x + r, p.y + r);
+        ctx.closePath();
+        break;
     }
     ctx.stroke();
     const label = sk.snap[s.kind];
