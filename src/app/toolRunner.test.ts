@@ -458,6 +458,46 @@ describe('dimension tools (scripted)', () => {
     expect(t.messages).toContain('Kóta: 100');
   });
 
+  it('KOTALIN: Enter at the first prompt, then a picked line or straight polyline segment', async () => {
+    const t = setup();
+    await t.type('CIARA', '10,10', '70,40', '');
+    const l = t.entities()[0]!.id;
+    await t.type('DLI', '');
+    expect(t.runner.promptText).toBe('Vyberte úsečku na kótovanie:');
+    await t.pickEntity(l!, 40, 25);
+    expect(t.highlighted()).toEqual([l]);
+    await t.type('40,0');
+    // Rectangle: right side is vertical (location to the right), bottom side horizontal.
+    await t.type('OBDLZNIK', '0,0', '@100,50');
+    const rect = t.entities().find((e) => e.kind === 'polyline')!;
+    await t.type('DLI', '');
+    await t.pickEntity(rect.id, 100, 20);
+    await t.type('120,25');
+    await t.type('DLI', '');
+    await t.pickEntity(rect.id, 30, 0);
+    await t.type('50,-10');
+    expect(dims(t).map((d) => (d.kind === 'dimension' ? dimensionText(d) : ''))).toEqual(['60', '50', '100']);
+    expect(dims(t)[0]).toMatchObject({ p1: { x: 10, y: 10 }, p2: { x: 70, y: 40 }, rotation: 0 });
+    expect(dims(t)[1]).toMatchObject({ p1: { x: 100, y: 0 }, p2: { x: 100, y: 50 }, rotation: Math.PI / 2 });
+    expect(t.highlighted()).toEqual([]);
+  });
+
+  it('KOTALIN select: an arc segment or a circle is refused with a message', async () => {
+    const t = setup();
+    await t.type('OBDLZNIK', '0,0', '@100,50');
+    const rect = t.entities()[0]!;
+    t.vars.filletRadius = 5;
+    await t.type('F', 'P');
+    await t.pickEntity(rect.id, 0, 25);
+    await t.type('DLI', '');
+    // Arc segment of the bottom-right corner.
+    await t.pickEntity(rect.id, 95 + 5 * Math.SQRT1_2, 5 - 5 * Math.SQRT1_2);
+    expect(t.messages.at(-1)).toMatch(/nie je priamy/);
+    expect(t.runner.promptText).toBe('Vyberte úsečku na kótovanie:');
+    await t.type('');
+    expect(t.runner.activeTool).toBeNull();
+  });
+
   it('KOTALIN refuses a zero measurement and keeps asking for the location', async () => {
     const t = setup();
     await t.type('DLI', '0,0', '0,10', 'H', '5,-5');

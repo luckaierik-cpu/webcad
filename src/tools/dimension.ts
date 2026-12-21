@@ -42,12 +42,51 @@ async function twoPoints(ctx: ToolContext): Promise<[Vec2, Vec2] | null> {
   }
 }
 
+const isStraight = (e: Entity) => e.kind === 'line' || e.kind === 'polyline';
+
+/** Endpoints of a line or of the straight polyline segment under the pick point. */
+function straightAt(e: Entity, p: Vec2): [Vec2, Vec2] | null {
+  if (e.kind === 'line') return [e.p1, e.p2];
+  if (e.kind !== 'polyline') return null;
+  const seg = polylineSegment(e, segmentAt(e, p));
+  return seg && seg.kind === 'line' ? [seg.p1, seg.p2] : null;
+}
+
+/**
+ * Extension line origins for KOTALIN: two points, or Enter at the first prompt and a picked line /
+ * straight polyline segment (AutoCAD "<select object>"). Null when cancelled.
+ */
+async function linearOrigins(ctx: ToolContext): Promise<[Vec2, Vec2] | null> {
+  const a = await ctx.getPoint({ prompt: sk.prompts.dimFirstOrSelect });
+  if (a.type === 'point') {
+    for (;;) {
+      const b = await ctx.getPoint({ prompt: sk.prompts.dimSecond, base: a.p, preview: (c) => [lineShape(a.p, c)] });
+      if (b.type !== 'point') return null;
+      if (distance(a.p, b.p) >= EPS_POINT) return [a.p, b.p];
+      ctx.message(sk.messages.zeroLength);
+    }
+  }
+  if (a.type !== 'enter') return null;
+  for (;;) {
+    const sel = await ctx.getEntity({ prompt: sk.prompts.dimSelectObject, filter: isStraight });
+    if (sel.type !== 'entity') return null;
+    const e = ctx.doc.entity(sel.id);
+    const ends = e ? straightAt(e, sel.point) : null;
+    if (!e || !ends) {
+      ctx.message(sk.messages.dimNotStraight);
+      continue;
+    }
+    ctx.highlight([e.id]);
+    return ends;
+  }
+}
+
 export const dimLinearTool: ToolDef = {
   id: 'dimLinear',
   names: ['KOTALIN', 'DIMLINEAR', 'DLI'],
   label: sk.tools.dimLinear,
   async run(ctx) {
-    const pts = await twoPoints(ctx);
+    const pts = await linearOrigins(ctx);
     if (!pts) return;
     const [p1, p2] = pts;
     // Horizontal / vertical follows the cursor (AutoCAD); H / V fixes the direction.

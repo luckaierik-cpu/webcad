@@ -203,3 +203,27 @@ test('snap menu: nearest (off by default), quadrant and tangent with the pen', a
   expect(lines[1]!.p2.y).toBeCloseTo(-20, 9);
   expect(Math.hypot(lines[2]!.p2.x, lines[2]!.p2.y)).toBeCloseTo(20, 9);
 });
+
+test('KOTALIN by selecting an object: Enter on the keypad, pen tap on the rectangle side', async ({ page }) => {
+  await tapTool(page, 'rect');
+  await keypad(page, '0,0');
+  await keypad(page, '@100,50');
+  await tapTool(page, 'zoom-extents');
+  await tapTool(page, 'dimLinear');
+  await expect(page.getByTestId('prompt')).toContainText('<vybrať objekt>');
+  await keypad(page, '');
+  await expect(page.getByTestId('prompt')).toHaveText('Vyberte úsečku na kótovanie:');
+  const side = await toPage(page, { x: 100, y: 30 });
+  const p = await pen(page);
+  await p.tap(side.x + 2, side.y);
+  await p.close();
+  await keypad(page, '115,25');
+  const d = (await state(page)).entities.find((e) => e.kind === 'dimension') as unknown as {
+    p1: Vec;
+    p2: Vec;
+    rotation: number;
+  };
+  expect(d).toMatchObject({ p1: { x: 100, y: 0 }, p2: { x: 100, y: 50 } });
+  expect(d.rotation).toBeCloseTo(Math.PI / 2, 12);
+  expect((await state(page)).activeTool).toBeNull();
+});
