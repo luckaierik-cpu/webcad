@@ -4,7 +4,7 @@
  * written into the model directly; the model is only read back through the debug hook.
  *
  * Part (mm, origin at the bottom-left corner): plate 200 × 100 with R10 corners, holes Ø12 at
- * 20 mm from both edges, center hole Ø40, slot 60 × 10 with semicircular ends 25 mm below the top
+ * 20 mm from both edges, center hole Ø40, slot 60 × 10 with semicircular ends 15 mm below the top
  * edge, six dimensions. Layers OBRYS (outline + slot), OTVORY (holes), KOTY (dimensions).
  *
  * UPDATE_SAMPLE=1 additionally writes the saved project to src/app/samples/ (the "Otvoriť ukážku"
@@ -266,23 +266,26 @@ function verifyPart(s: DebugState): void {
     expect(nearPt(v, exp) && near(v.bulge, exp.bulge), `outline vertex ${i}: ${fmt(v)} b=${v.bulge}, expected ${fmt(exp)} b=${exp.bulge}`).toBe(true);
   });
 
-  // Slot: lines 60 long, 10 apart, semicircles R5; axis 25 mm below the top edge.
+  // Slot: lines 60 long, 10 apart, semicircles R5; axis 15 mm below the top edge, 10 mm clear of Ø40.
   const lines = byLayer('OBRYS')
     .filter((e) => e.kind === 'line')
     .map((e) => e as unknown as Extract<AnyShape, { kind: 'line' }>);
   const expLines: [P, P][] = [
-    [{ x: 70, y: 70 }, { x: 130, y: 70 }],
     [{ x: 70, y: 80 }, { x: 130, y: 80 }],
+    [{ x: 70, y: 90 }, { x: 130, y: 90 }],
   ];
   expectMatch('slot lines', lines, expLines, (l, [a, b]) => (nearPt(l.p1, a) && nearPt(l.p2, b)) || (nearPt(l.p1, b) && nearPt(l.p2, a)));
   const arcs = byLayer('OBRYS')
     .filter((e) => e.kind === 'arc')
     .map((e) => e as unknown as Extract<AnyShape, { kind: 'arc' }>);
   const expArcs = [
-    { center: { x: 70, y: 75 }, r: 5, start: Math.PI / 2, end: (3 * Math.PI) / 2 },
-    { center: { x: 130, y: 75 }, r: 5, start: (3 * Math.PI) / 2, end: Math.PI / 2 },
+    { center: { x: 70, y: 85 }, r: 5, start: Math.PI / 2, end: (3 * Math.PI) / 2 },
+    { center: { x: 130, y: 85 }, r: 5, start: (3 * Math.PI) / 2, end: Math.PI / 2 },
   ];
   expectMatch('slot arcs', arcs, expArcs, (a, e) => nearPt(a.center, e.center) && near(a.r, e.r) && nearAngle(a.start, e.start) && nearAngle(a.end, e.end));
+  // The slot must not touch the center hole Ø40 (top of the hole at y = 70).
+  const slotBottom = Math.min(...lines.flatMap((l) => [l.p1.y, l.p2.y]));
+  expect(slotBottom - 70, 'clearance between the slot and Ø40').toBeGreaterThan(5);
 
   // Holes.
   const holes = byLayer('OTVORY').map((e) => e as unknown as Extract<AnyShape, { kind: 'circle' }>);
@@ -376,30 +379,30 @@ test('ukážkový dielec: draw with pen, keypad and touch; verify, save, DXF rou
 
   await test.step('slot: two lines (absolute and polar input), ZAOBLI joins the ends', async () => {
     await tool(page, 'line');
-    await keypad(page, '70,70');
+    await keypad(page, '70,80');
     await keypad(page, '@60<0');
     await keypad(page, ''); // Enter ends CIARA
     await keypad(page, ''); // Enter at "Príkaz:" repeats CIARA
     expect((await state(page)).activeTool).toBe('line');
-    await keypad(page, '70,80');
-    await keypad(page, '130,80');
+    await keypad(page, '70,90');
+    await keypad(page, '130,90');
     await keypad(page, '');
     expect((await state(page)).entities).toHaveLength(3);
 
     // Zoom into the slot with two fingers, center it with one finger.
     const before = (await state(page)).camera.scale;
-    await pinch(page, { x: 100, y: 75 }, 3);
-    await panToCenter(page, { x: 100, y: 75 });
+    await pinch(page, { x: 100, y: 85 }, 3);
+    await panToCenter(page, { x: 100, y: 85 });
     expect((await state(page)).camera.scale).toBeGreaterThan(before * 2.5);
 
     await tool(page, 'fillet');
-    await penTap(page, p, { x: 74, y: 70 }, { x: 0, y: 1 });
-    await penTap(page, p, { x: 74, y: 80 }, { x: 0, y: -1 });
+    await penTap(page, p, { x: 74, y: 80 }, { x: 0, y: 1 });
+    await penTap(page, p, { x: 74, y: 90 }, { x: 0, y: -1 });
     await expect.poll(async () => (await state(page)).entities.length).toBe(4);
     await keypad(page, ''); // repeat ZAOBLI
     expect((await state(page)).activeTool).toBe('fillet');
-    await penTap(page, p, { x: 126, y: 70 }, { x: 0, y: 1 });
-    await penTap(page, p, { x: 126, y: 80 }, { x: 0, y: -1 });
+    await penTap(page, p, { x: 126, y: 80 }, { x: 0, y: 1 });
+    await penTap(page, p, { x: 126, y: 90 }, { x: 0, y: -1 });
     await expect.poll(async () => (await state(page)).entities.length).toBe(5);
   });
 
@@ -476,6 +479,7 @@ test('ukážkový dielec: draw with pen, keypad and touch; verify, save, DXF rou
     await expectDimensionsVisible(page, 'detail rohu');
     await screenshot(page, 'ukazkovy-dielec-roh.png');
     await tool(page, 'zoom-extents');
+    // Slot detail a bit below the slot axis so the Ø40 dimension is in the picture too.
     await pinch(page, { x: 100, y: 75 }, 3);
     await panToCenter(page, { x: 100, y: 75 });
     await penAway(page, p);

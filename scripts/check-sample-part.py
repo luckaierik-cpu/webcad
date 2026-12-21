@@ -6,7 +6,7 @@ Usage: python3 scripts/check-sample-part.py FILE.dxf
 Expected values are written here on purpose (not shared with the TypeScript test), so a bug that
 affects both the app and the test's own expectations still shows up. Part: plate 200 x 100 mm,
 corners R10, four holes D12 20 mm from the edges, center hole D40, slot 60 x 10 with semicircular
-ends centered 25 mm below the top edge, six dimensions. Tolerance 0.001 mm.
+ends centered 15 mm below the top edge (10 mm clear of the D40 hole), six dimensions. Tolerance 0.001 mm.
 Exit code 0 = OK, 1 = mismatch, 2 = ezdxf missing.
 """
 import math
@@ -112,19 +112,23 @@ def main():
 
     # ---- slot: two parallel lines 60 long, 10 apart, closed by semicircles R5 ----
     lines = [((e.dxf.start.x, e.dxf.start.y), (e.dxf.end.x, e.dxf.end.y)) for e in msp.query("LINE")]
-    exp_lines = [((70, 70), (130, 70)), ((70, 80), (130, 80))]
+    exp_lines = [((70, 80), (130, 80)), ((70, 90), (130, 90))]
     same_line = lambda a, b: (close_pt(a[0], b[0]) and close_pt(a[1], b[1])) or (close_pt(a[0], b[1]) and close_pt(a[1], b[0]))
     check(match_all(lines, exp_lines, same_line), f"slot lines {lines}")
     for l in lines:
         check(close(math.dist(l[0], l[1]), 60), f"slot line length {math.dist(l[0], l[1]):.4f} != 60")
     arcs = [((a.dxf.center.x, a.dxf.center.y), a.dxf.radius, a.dxf.start_angle, a.dxf.end_angle) for a in msp.query("ARC")]
-    exp_arcs = [((70, 75), 5, 90, 270), ((130, 75), 5, 270, 90)]
+    exp_arcs = [((70, 85), 5, 90, 270), ((130, 85), 5, 270, 90)]
     same_arc = lambda a, b: close_pt(a[0], b[0]) and close(a[1], b[1]) and close_deg(a[2], b[2]) and close_deg(a[3], b[3])
     check(match_all(arcs, exp_arcs, same_arc), f"slot arcs {arcs}")
-    # The slot axis lies 25 mm below the top edge and is centered horizontally.
+    # The slot axis lies 15 mm below the top edge and is centered horizontally.
     if len(arcs) == 2:
-        check(all(close(100 - a[0][1], 25) for a in arcs), "slot axis is not 25 mm below the top edge")
+        check(all(close(100 - a[0][1], 15) for a in arcs), "slot axis is not 15 mm below the top edge")
         check(close((arcs[0][0][0] + arcs[1][0][0]) / 2, 100), "slot is not centered")
+    # The slot must stay clear of the center hole D40 (center 100,50, top at y = 70).
+    if lines:
+        gap = min(p[1] for l in lines for p in l) - 70
+        check(gap > 5, f"slot is only {gap:.4f} mm from the D40 hole")
 
     # ---- holes ----
     circles = [(c.dxf.center.x, c.dxf.center.y, c.dxf.radius) for c in msp.query("CIRCLE")]
