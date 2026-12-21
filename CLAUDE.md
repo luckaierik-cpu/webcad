@@ -42,7 +42,7 @@ Webová 2D CAD aplikácia v štýle AutoCAD-u pre mobil (Android, dotyk) aj PC. 
 - DXF export musí zostať ASCII R12 (AC1009): POLYLINE/VERTEX/SEQEND (nie LWPOLYLINE), DIMENSION s anonymným blokom.
 
 ## Postup práce
-- Pracuje sa **po jednom milníku** (M1 → M2 → M3). Po milníku: build + unit + e2e testy zelené → commit → správa používateľovi s návodom na test na mobile.
+- Pracuje sa **po jednej úlohe** (`docs/BACKLOG.md`). Po každej úlohe: build + unit + e2e testy zelené → **commit a push** → správa používateľovi s návodom na test na mobile.
 - **Nevymýšľať požiadavky.** Čo nie je v PLAN.md, sa nepridáva; pri nejasnosti sa opýtať. Prípadné nápady len navrhnúť.
 - Chyby a odchýlky od plánu hlásiť otvorene (čo, prečo, aký je dopad).
 - Commity: malé, anglické správy v tvare `area: what changed` (napr. `geometry: add arc-arc intersection`).
@@ -50,6 +50,7 @@ Webová 2D CAD aplikácia v štýle AutoCAD-u pre mobil (Android, dotyk) aj PC. 
 ## Pravidlá práce
 - **Najprv test, potom oprava/implementácia.** Test pokrýva aj hraničné prípady.
 - **Jedna úloha = jeden commit a push.**
+- Po každej dokončenej úlohe zlúč prácu do `main` a pushni `main`; nikdy nenechávaj hotovú prácu len na pracovnej vetve `claude/…`.
 - Po každom commite musí aplikácia fungovať (build + testy zelené).
 - Každý nový príkaz má **slovenský aj anglický alias**, tlačidlo na **správnej karte** lišty (ribbonu) a funguje so **Späť/Znovu**.
 - **Existujúce príkazy nemeniť.**

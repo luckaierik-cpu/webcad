@@ -14,7 +14,9 @@ Stav: **schválené 2026-12-20**. Implementácia prebieha po milníkoch.
 
 Mimo rozsahu (len návrh, kap. 9): 3D extrúzia (replicad), STL/STEP, CAM/G-kód.
 
-Výslovne **nepridávam** (nebolo požadované): prichytenie na mriežku (SNAP/F9), typy čiar, hrúbky čiar, text ako samostatná entita, bloky, šrafy, tlač. Ak ich chceš, povedz.
+Výslovne **nepridávam** (nebolo požadované): prichytenie na mriežku (SNAP/F9), typy čiar, hrúbky čiar, bloky, šrafy, tlač. Ak ich chceš, povedz.
+
+**Text ako samostatná entita sa pridáva** (rozhodnutie používateľa 2026-12-21; úloha TEXT v `docs/BACKLOG.md`).
 
 ---
 
