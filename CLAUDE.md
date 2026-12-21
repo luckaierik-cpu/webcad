@@ -13,7 +13,7 @@ Web 2D CAD application in AutoCAD style for mobile (Android, touch) and PC. Deta
 - `npm run dev` – development server
 - `npm run build` – typecheck (`tsc --noEmit`) + production build; must pass with no TS errors or warnings
 - `npm test` – Vitest (unit) + E2E ribbon layout at 360/384/412 px in portrait and landscape (`e2e/ribbon.spec.ts`, project `layout`) + E2E test „ukážkový dielec“ (sample part; `e2e/sample-part.spec.ts`, Playwright project `sample`, DXF checked by `scripts/check-sample-part.py` via Python ezdxf); run after every change. Unit only: `npm run test:unit`. Update the sample in the menu and the screenshots in `docs/test-screens/`: `UPDATE_SAMPLE=1 npm test`
-- `npm run test:e2e` – Playwright (desktop + mobile emulation); run before every milestone commit
+- `npm run test:e2e` – Playwright (desktop + mobile emulation); run before every task commit
 - Run Playwright with `--trace off` (trace only when debugging a failed test)
 
 ## Architecture (do not change without approval)
@@ -44,18 +44,14 @@ Web 2D CAD application in AutoCAD style for mobile (Android, touch) and PC. Deta
 - DXF export must stay ASCII R12 (AC1009): POLYLINE/VERTEX/SEQEND (not LWPOLYLINE), DIMENSION with an anonymous block.
 
 ## Workflow
-- Work **one task at a time** (`docs/BACKLOG.md`). After each task: build + unit + e2e tests green → **commit and push** → message to the user with instructions for testing on mobile.
-- **Do not invent requirements.** What is not in PLAN.md is not added; ask when unclear. Ideas may only be proposed.
-- Report errors and deviations from the plan openly (what, why, what the impact is).
-- Commits: small, English messages in the form `area: what changed` (e.g. `geometry: add arc-arc intersection`).
-
-## Work rules
+- Work **one task at a time**, in the order of `docs/BACKLOG.md` (skip tasks marked ČAKÁ).
+- **Do not invent requirements.** What is not in PLAN.md or the backlog is not added; ask when unclear. Ideas may only be proposed.
 - **Test first, then the fix/implementation.** The test also covers edge cases.
-- **One task = one commit and push.**
-- After every finished task, merge the work into `main` and push `main`; never leave finished work only on a `claude/…` working branch.
-- After every commit the app must work (build + tests green).
 - Every new command has a **Slovak and an English alias**, a button on the **correct ribbon tab**, and works with **Späť/Znovu** (undo/redo).
 - **Do not change existing commands.**
 - Test the layout at widths **360, 384 and 412 px**.
-- After a task, state in **one sentence** what to check on the phone.
-- Task list: `docs/BACKLOG.md`.
+- **One task = one commit**, made only when build + unit + e2e tests are green, so the app works after every commit.
+- Commits: small, English messages in the form `area: what changed` (e.g. `geometry: add arc-arc intersection`).
+- After every finished task: push the working branch, **merge into `main` and push `main`**; never leave finished work only on a `claude/…` working branch.
+- Then report to the user (in Slovak) and state in **one sentence** what to check on the phone.
+- Report errors and deviations from the plan openly (what, why, what the impact is).
