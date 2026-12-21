@@ -81,6 +81,13 @@ export const icons: Record<string, ReactElement> = {
       <circle cx="12" cy="12" r="1.4" />
     </svg>
   ),
+  scale: (
+    <svg viewBox="0 0 24 24" {...P}>
+      <rect x="3.5" y="12.5" width="8" height="8" />
+      <rect x="3.5" y="3.5" width="17" height="17" strokeDasharray="2.5 2" />
+      <path d="M11.5 12.5 18 6M14 6h4v4" />
+    </svg>
+  ),
   mirror: (
     <svg viewBox="0 0 24 24" {...P}>
       <path d="M12 3v18" strokeDasharray="2.5 2" />

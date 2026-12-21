@@ -13,6 +13,7 @@ export const OPT_POLYLINE: PromptOption = { key: 'polyline', label: sk.options.p
 export const OPT_YES: PromptOption = { key: 'yes', label: sk.options.yes, aliases: ['Y'] };
 export const OPT_NO: PromptOption = { key: 'no', label: sk.options.no };
 export const OPT_HORIZONTAL: PromptOption = { key: 'horizontal', label: sk.options.horizontal, shortcut: 'H' };
+export const OPT_REFERENCE: PromptOption = { key: 'reference', label: sk.options.reference, shortcut: 'R' };
 export const OPT_VERTICAL: PromptOption = { key: 'vertical', label: sk.options.vertical, shortcut: 'V' };
 
 /** Shortcut of an option: explicit, else its first letter (must be unique within one prompt). */

@@ -11,6 +11,7 @@ import {
   moveTool,
   offsetTool,
   rotateTool,
+  scaleTool,
   trimTool,
 } from './modify';
 import { zoomTool } from './view';
@@ -31,6 +32,7 @@ export const TOOLS: readonly ToolDef[] = [
   trimTool,
   extendTool,
   filletTool,
+  scaleTool,
   dimLinearTool,
   dimAlignedTool,
   dimRadiusTool,

@@ -2,7 +2,7 @@
 
 Úlohy v poradí, v akom sa robia. Pravidlá práce: `CLAUDE.md` (sekcia „Pravidlá práce“).
 
-- [ ] **MIERKA (SCALE)** – základný bod + faktor, aj cez referenčnú dĺžku. Hraničné prípady: faktor 0 alebo záporný.
+- [x] **MIERKA (SCALE)** – základný bod + faktor, aj cez referenčnú dĺžku. Hraničné prípady: faktor 0 alebo záporný.
 - [ ] **POLE (ARRAY)** – obdĺžnikové (riadky, stĺpce, rozostup) a kruhové (počet, uhol, stred). Hraničný prípad: počet 1.
 - [ ] **ROZLOZ (EXPLODE)** lomenej čiary alebo obdĺžnika na úsečky a oblúky a **SPOJ (JOIN)** naopak. Hraničný prípad: spojenie nenadväzujúcich úsečiek.
 - [ ] **TEXT** – jednoduchý text, výška v mm, miesto ťuknutím; uložiť do projektu aj DXF.

@@ -6,14 +6,14 @@ import { offsetThrough, offsetTowards } from '../geometry/offset';
 import { segmentCount } from '../geometry/polyline';
 import { isCurve, lineShape, type AnyShape, type Shape } from '../geometry/shapes';
 import { EPS_POINT } from '../geometry/tolerance';
-import { mirrorShape, rotateShape, translateShape } from '../geometry/transform';
+import { mirrorShape, rotateShape, scaleShape, translateShape } from '../geometry/transform';
 import { trimShape } from '../geometry/trim';
 import { sub, type Vec2 } from '../geometry/vec';
 import { AddEntities, RemoveEntities, ReplaceEntities } from '../commands/entityCommands';
 import { makeEntity, type CurveEntity, type Entity } from '../model/entities';
 import { isVisible } from '../model/query';
 import { sk } from '../i18n/sk';
-import { OPT_NO, OPT_POLYLINE, OPT_RADIUS, OPT_THROUGH, OPT_UNDO, OPT_YES } from './options';
+import { OPT_NO, OPT_POLYLINE, OPT_RADIUS, OPT_REFERENCE, OPT_THROUGH, OPT_UNDO, OPT_YES } from './options';
 import type { ToolContext, ToolDef } from './types';
 
 /** Same entity identity with new geometry. */
@@ -114,6 +114,67 @@ export const rotateTool: ToolDef = {
     });
     if (a.type !== 'angle') return;
     ctx.execute(new ReplaceEntities(ents, ents.map((e) => withShape(e, rotateShape(e, base, a.value))), sk.tools.rotate));
+  },
+};
+
+/** Asks for a length > 0 until one is given; null on Enter (when allowed) or an option. */
+async function positiveLength(
+  ctx: ToolContext,
+  req: { prompt: string; base?: Vec2; preview?: (c: Vec2) => readonly AnyShape[] },
+  onEnter: number | null,
+): Promise<number | null> {
+  for (;;) {
+    const r = await ctx.getDistance(req);
+    if (r.type === 'enter') return onEnter;
+    if (r.type !== 'number') return null;
+    if (r.value > EPS_POINT) return r.value;
+    ctx.message(sk.messages.invalidDistance);
+  }
+}
+
+export const scaleTool: ToolDef = {
+  id: 'scale',
+  names: ['MIERKA', 'SCALE', 'SC'],
+  label: sk.tools.scale,
+  async run(ctx) {
+    const ents = await selectEntities(ctx);
+    if (!ents.length) return;
+    const b = await ctx.getPoint({ prompt: sk.prompts.basePoint });
+    if (b.type !== 'point') return;
+    const base = b.p;
+    const scaled = (f: number) => ents.flatMap((e) => scaleShape(e, base, f) ?? []);
+    const apply = (f: number) =>
+      ctx.execute(new ReplaceEntities(ents, ents.map((e) => withShape(e, scaleShape(e, base, f)!)), sk.tools.scale));
+    let factor: number | null = null;
+    while (factor === null) {
+      // Like AutoCAD: a picked point gives the factor as its distance from the base point.
+      const r = await ctx.getDistance({
+        prompt: sk.prompts.scaleFactor,
+        options: [OPT_REFERENCE],
+        base,
+        preview: (c) => [lineShape(base, c), ...scaled(Math.hypot(c.x - base.x, c.y - base.y))],
+      });
+      if (r.type === 'enter') return;
+      let candidate: number;
+      if (r.type === 'option') {
+        const ref = await positiveLength(ctx, { prompt: sk.prompts.scaleRefLength }, 1);
+        if (ref === null) return;
+        const len = await positiveLength(
+          ctx,
+          {
+            prompt: sk.prompts.scaleNewLength,
+            base,
+            preview: (c) => [lineShape(base, c), ...scaled(Math.hypot(c.x - base.x, c.y - base.y) / ref)],
+          },
+          null,
+        );
+        if (len === null) return;
+        candidate = len / ref;
+      } else candidate = r.value;
+      if (scaleShape(ents[0]!, base, candidate)) factor = candidate;
+      else ctx.message(sk.messages.invalidScale);
+    }
+    apply(factor);
   },
 };
 

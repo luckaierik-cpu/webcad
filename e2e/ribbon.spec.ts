@@ -150,6 +150,7 @@ test.describe('behaviour (412×915)', () => {
       ['ZAOBLI', 'modify'],
       ['KOTALIN', 'dim'],
       ['DXFEXPORT', 'file'],
+      ['MIERKA', 'modify'],
       ['KRUZNICA', 'draw'],
       ['ODSAD', 'modify'],
     ] as const) {
@@ -192,9 +193,9 @@ test.describe('behaviour (412×915)', () => {
       await page.locator('.ribbon [data-tab="modify"]').tap();
       return page.locator('.ribbon-tools [data-tool]:visible').count();
     };
-    expect(await shownAt(412, 915)).toBe(9);
+    expect(await shownAt(412, 915)).toBe(8);
     expect(await shownAt(360, 800)).toBe(7);
-    expect(await shownAt(600, 900)).toBe(9);
+    expect(await shownAt(600, 900)).toBe(10);
     // Rotating switches to the vertical bar and back.
     await page.setViewportSize({ width: 800, height: 360 });
     expect(((await page.locator('.ribbon').boundingBox())!).width).toBeLessThan(140);

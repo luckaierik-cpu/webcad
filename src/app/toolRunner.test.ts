@@ -7,6 +7,7 @@ import { CadDocument } from '../model/document';
 import type { Entity, EntityId } from '../model/entities';
 import type { InstantCommand } from '../tools/registry';
 import type { ToolVars } from '../tools/types';
+import { sk } from '../i18n/sk';
 import { formatPrompt, matchOption, ToolRunner } from './toolRunner';
 
 const tick = () => new Promise((r) => setTimeout(r, 0));
@@ -442,6 +443,136 @@ describe('modify tools (scripted)', () => {
     const t = setup();
     await t.type('LA');
     expect(t.instants).toEqual(['layers']);
+  });
+});
+
+describe('MIERKA / SCALE (scripted)', () => {
+  async function oneLine(t: ReturnType<typeof setup>) {
+    await t.type('CIARA', '0,0', '10,0', '');
+    const [e] = t.entities();
+    t.selection.pre = [e!.id];
+    return e!.id;
+  }
+  const lineOf = (t: ReturnType<typeof setup>) => {
+    const e = t.entities()[0]!;
+    if (e.kind !== 'line') throw new Error('not a line');
+    return e;
+  };
+
+  it('scales by a typed factor around the base point, keeps ids, undo/redo', async () => {
+    const t = setup();
+    const id = await oneLine(t);
+    await t.type('MIERKA', '5,0', '2');
+    const e = lineOf(t);
+    expect(e.id).toBe(id);
+    expect(e.p1).toEqual({ x: -5, y: 0 });
+    expect(e.p2).toEqual({ x: 15, y: 0 });
+    expect(t.runner.activeTool).toBeNull();
+    t.undoStack.undo();
+    expect(lineOf(t).p2).toEqual({ x: 10, y: 0 });
+    t.undoStack.redo();
+    expect(lineOf(t).p2).toEqual({ x: 15, y: 0 });
+  });
+
+  it('English alias SCALE and short SC', async () => {
+    for (const name of ['SCALE', 'SC']) {
+      const t = setup();
+      await oneLine(t);
+      await t.type(name, '0,0', '3');
+      expect(lineOf(t).p2).toEqual({ x: 30, y: 0 });
+    }
+  });
+
+  it('factor 0 and negative factors are rejected with a message; the prompt stays', async () => {
+    const t = setup();
+    await oneLine(t);
+    await t.type('MIERKA', '0,0', '0');
+    expect(t.messages.at(-1)).toBe(sk.messages.invalidScale);
+    expect(t.runner.pendingKind).toBe('distance');
+    await t.type('-2');
+    expect(t.messages.at(-1)).toBe(sk.messages.invalidScale);
+    expect(lineOf(t).p2).toEqual({ x: 10, y: 0 });
+    await t.type('0.5');
+    expect(lineOf(t).p2).toEqual({ x: 5, y: 0 });
+  });
+
+  it('a picked point gives the factor as its distance from the base point', async () => {
+    const t = setup();
+    await oneLine(t);
+    await t.type('MIERKA', '0,0', '0,4');
+    expect(lineOf(t).p2).toEqual({ x: 40, y: 0 });
+  });
+
+  it('a pick on the base point (factor 0) is rejected', async () => {
+    const t = setup();
+    await oneLine(t);
+    await t.type('MIERKA', '1,1', '1,1');
+    expect(t.messages.at(-1)).toBe(sk.messages.invalidScale);
+    expect(t.runner.pendingKind).toBe('distance');
+  });
+
+  it('Reference: typed reference length and new length', async () => {
+    const t = setup();
+    await oneLine(t);
+    await t.type('MIERKA', '0,0', 'R', '10', '25');
+    expect(lineOf(t).p2).toEqual({ x: 25, y: 0 });
+    expect(t.undoStack.undo()).not.toBeNull();
+    expect(lineOf(t).p2).toEqual({ x: 10, y: 0 });
+  });
+
+  it('Reference: two picked points and a new length picked from the base point', async () => {
+    const t = setup();
+    await oneLine(t);
+    await t.type('MIERKA', '0,0', 'R', '0,0', '10,0', '30,0');
+    expect(lineOf(t).p2).toEqual({ x: 30, y: 0 });
+  });
+
+  it('Reference: Enter takes reference length 1', async () => {
+    const t = setup();
+    await oneLine(t);
+    await t.type('MIERKA', '0,0', 'R', '', '2');
+    expect(lineOf(t).p2).toEqual({ x: 20, y: 0 });
+  });
+
+  it('Reference: zero or negative reference / new length is rejected and asked again', async () => {
+    const t = setup();
+    await oneLine(t);
+    await t.type('MIERKA', '0,0', 'R', '0');
+    expect(t.messages.at(-1)).toBe(sk.messages.invalidDistance);
+    await t.type('-5');
+    expect(t.messages.at(-1)).toBe(sk.messages.invalidDistance);
+    await t.type('5', '0');
+    expect(t.messages.at(-1)).toBe(sk.messages.invalidDistance);
+    await t.type('-1');
+    expect(t.messages.at(-1)).toBe(sk.messages.invalidDistance);
+    expect(lineOf(t).p2).toEqual({ x: 10, y: 0 });
+    await t.type('15');
+    expect(lineOf(t).p2).toEqual({ x: 30, y: 0 });
+  });
+
+  it('Enter at the factor prompt ends without a change; nothing to scale ends too', async () => {
+    const t = setup();
+    await oneLine(t);
+    await t.type('MIERKA', '0,0', '');
+    expect(t.runner.activeTool).toBeNull();
+    expect(lineOf(t).p2).toEqual({ x: 10, y: 0 });
+    await t.type('MIERKA', '');
+    expect(t.runner.activeTool).toBeNull();
+  });
+
+  it('scales circles, arcs, polylines and dimensions in one step (one undo)', async () => {
+    const t = setup();
+    await t.type('KRUZNICA', '10,0', '2');
+    await t.type('OBDLZNIK', '0,0', '4,2');
+    t.selection.pre = t.entities().map((e) => e.id);
+    await t.type('MIERKA', '0,0', '2');
+    const [c, r] = t.entities();
+    expect(c).toMatchObject({ kind: 'circle', center: { x: 20, y: 0 }, r: 4 });
+    expect(r?.kind).toBe('polyline');
+    if (r?.kind !== 'polyline') throw new Error();
+    expect(r.vertices.map((v) => [v.x, v.y])).toContainEqual([8, 4]);
+    t.undoStack.undo();
+    expect(t.entities()[0]).toMatchObject({ r: 2 });
   });
 });
 

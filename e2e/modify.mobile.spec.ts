@@ -106,3 +106,32 @@ test('a layer with objects cannot be deleted; an empty one can', async ({ page }
   await page.locator('.layer-row').nth(1).locator('[data-action="remove"]').tap();
   expect((await state(page)).layers).toHaveLength(1);
 });
+
+test('Mierka from the Upraviť tab: factor 2, Referencia 20 → 5, Späť/Znovu', async ({ page }) => {
+  await cmd(page, 'L', '0,0', '10,0', '', 'ZOOM', 'R');
+  const p = await pen(page);
+  const onLine = await toPage(page, { x: 5, y: 0 });
+  await p.tap(onLine.x, onLine.y);
+  await p.close();
+  await tapTool(page, 'scale');
+  expect((await state(page)).activeTool).toBe('scale');
+  await keypad(page, '0,0');
+  await keypad(page, '0');
+  expect((await state(page)).entities[0]).toMatchObject({ p2: { x: 10, y: 0 } }); // factor 0 rejected
+  await keypad(page, '2');
+  expect((await state(page)).entities[0]).toMatchObject({ p2: { x: 20, y: 0 } });
+  const p2 = await pen(page);
+  const on2 = await toPage(page, { x: 5, y: 0 });
+  await p2.tap(on2.x, on2.y);
+  await p2.close();
+  await tapTool(page, 'scale');
+  await keypad(page, '0,0');
+  await page.locator('[data-option="reference"]').tap();
+  await keypad(page, '20');
+  await keypad(page, '5');
+  expect((await state(page)).entities[0]).toMatchObject({ p2: { x: 5, y: 0 } });
+  await tapTool(page, 'undo');
+  expect((await state(page)).entities[0]).toMatchObject({ p2: { x: 20, y: 0 } });
+  await tapTool(page, 'redo');
+  expect((await state(page)).entities[0]).toMatchObject({ p2: { x: 5, y: 0 } });
+});

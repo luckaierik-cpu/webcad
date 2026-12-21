@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { arcEndPoint, arcStartPoint } from './arc';
-import { arcShape, circleShape, lineShape, polylineShape } from './shapes';
-import { mirrorShape, reflectPoint, rotateShape, translateShape } from './transform';
+import { arcShape, circleShape, dimensionShape, lineShape, polylineShape } from './shapes';
+import { mirrorShape, reflectPoint, rotateShape, scaleShape, translateShape } from './transform';
 import { expectPoint } from './testutil';
 import { vec } from './vec';
 
@@ -62,5 +62,43 @@ describe('mirrorShape', () => {
   });
   it('degenerate axis (coincident points) returns null', () => {
     expect(mirrorShape(circleShape(vec(0, 0), 1), vec(1, 1), vec(1, 1))).toBeNull();
+  });
+});
+
+describe('scaleShape', () => {
+  const o = vec(0, 0);
+  it('scales a line around a base point (base stays fixed)', () => {
+    const l = scaleShape(lineShape(vec(1, 1), vec(3, 1)), vec(1, 1), 2);
+    expect(l).not.toBeNull();
+    if (l?.kind !== 'line') throw new Error();
+    expectPoint(l.p1, 1, 1);
+    expectPoint(l.p2, 5, 1);
+  });
+  it('scales circle center and radius; arc keeps its angles', () => {
+    const c = scaleShape(circleShape(vec(2, 0), 1), o, 0.5);
+    expect(c).toEqual(circleShape(vec(1, 0), 0.5));
+    const a = scaleShape(arcShape(vec(1, 1), 2, 5.5, 0.5), vec(1, 0), 3);
+    expect(a).toEqual(arcShape(vec(1, 3), 6, 5.5, 0.5));
+  });
+  it('scales polyline vertices and keeps bulges and closure', () => {
+    const p = scaleShape(polylineShape([{ x: 1, y: 0, bulge: 0.4 }, { x: 2, y: 2, bulge: -1 }], true), o, 10);
+    expect(p).toEqual(polylineShape([{ x: 10, y: 0, bulge: 0.4 }, { x: 20, y: 20, bulge: -1 }], true));
+  });
+  it('scales dimension definition points and keeps rotation', () => {
+    const d = scaleShape(dimensionShape('linear', vec(0, 0), vec(10, 0), vec(5, 5), 0.3), o, 2);
+    expect(d).toEqual(dimensionShape('linear', vec(0, 0), vec(20, 0), vec(10, 10), 0.3));
+  });
+  it('factor 1 returns equal geometry and does not mutate the input', () => {
+    const l = lineShape(vec(1, 2), vec(3, 4));
+    const frozen = Object.freeze({ ...l, p1: Object.freeze({ ...l.p1 }), p2: Object.freeze({ ...l.p2 }) });
+    expect(scaleShape(frozen, vec(7, 7), 1)).toEqual(l);
+  });
+  it('rejects factor 0, negative, NaN and infinite factors (null)', () => {
+    const l = lineShape(vec(0, 0), vec(1, 0));
+    for (const f of [0, -1, -0.5, Number.NaN, Number.POSITIVE_INFINITY]) expect(scaleShape(l, o, f)).toBeNull();
+  });
+  it('very small positive factor still scales (no degeneracy check on the factor alone)', () => {
+    const c = scaleShape(circleShape(vec(0, 0), 1000), o, 1e-3);
+    expect(c).toEqual(circleShape(vec(0, 0), 1));
   });
 });

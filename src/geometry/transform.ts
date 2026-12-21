@@ -1,6 +1,6 @@
 import { angleOf, normalizeAngle } from './angle';
 import { arcShape, circleShape, dimensionShape, lineShape, polylineShape, type AnyShape, type Shape } from './shapes';
-import { EPS_POINT } from './tolerance';
+import { EPS_POINT, EPS_REL } from './tolerance';
 import { add, distance, dot, rotateAround, scale, sub, vec, type Vec2 } from './vec';
 
 /** Moves a shape by the vector d. */
@@ -83,6 +83,36 @@ export function mirrorShape(s: AnyShape, a: Vec2, b: Vec2): AnyShape | null {
         s.vertices.map((v) => {
           const p = m(vec(v.x, v.y));
           return { x: p.x, y: p.y, bulge: -v.bulge };
+        }),
+        s.closed,
+      );
+  }
+}
+
+/**
+ * Scales a shape uniformly around base by factor (> 0). Arc angles and polyline bulges are
+ * unchanged; dimensions scale their definition points (the measured value follows).
+ * Null for a factor that is zero, negative or not finite.
+ */
+export function scaleShape(s: Shape, base: Vec2, factor: number): Shape | null;
+export function scaleShape(s: AnyShape, base: Vec2, factor: number): AnyShape | null;
+export function scaleShape(s: AnyShape, base: Vec2, factor: number): AnyShape | null {
+  if (!Number.isFinite(factor) || factor < EPS_REL) return null;
+  const f = (p: Vec2) => add(base, scale(sub(p, base), factor));
+  switch (s.kind) {
+    case 'dimension':
+      return dimensionShape(s.dimType, f(s.p1), f(s.p2), f(s.loc), s.rotation);
+    case 'line':
+      return lineShape(f(s.p1), f(s.p2));
+    case 'circle':
+      return circleShape(f(s.center), s.r * factor);
+    case 'arc':
+      return arcShape(f(s.center), s.r * factor, s.start, s.end);
+    case 'polyline':
+      return polylineShape(
+        s.vertices.map((v) => {
+          const p = f(vec(v.x, v.y));
+          return { x: p.x, y: p.y, bulge: v.bulge };
         }),
         s.closed,
       );
