@@ -16,7 +16,7 @@ import {
   type PolylineShape,
   type Primitive,
 } from './shapes';
-import { EPS_ANGLE, EPS_LEN, EPS_POINT } from './tolerance';
+import { EPS_ANGLE, EPS_DIR, EPS_LEN, EPS_POINT } from './tolerance';
 import { add, cross, distance, dot, normalize, scale, sub, type Vec2 } from './vec';
 
 export type FilletFailure = 'collinear' | 'radiusTooLarge' | 'noSolution';
@@ -190,11 +190,28 @@ export function filletPrimitives(a: Primitive, pickA: Vec2, b: Primitive, pickB:
   return { ok: true, first, second, arc: minorArc(best.c, r, best.ta, best.tb) };
 }
 
+/** Unit tangent of polyline segment a→b with the given bulge, at its start (end = false) or end. */
+function segmentTangent(a: PolyVertex, b: PolyVertex, end: boolean): Vec2 | null {
+  const chord = normalize(sub(vertexPoint(b), vertexPoint(a)));
+  if (!chord) return null;
+  const half = (end ? 2 : -2) * Math.atan(a.bulge); // ±sweep/2, sweep = 4·atan(bulge)
+  const c = Math.cos(half);
+  const s = Math.sin(half);
+  return { x: chord.x * c - chord.y * s, y: chord.x * s + chord.y * c };
+}
+
+/** True when the polyline continues through vertex i without a kink (tangent join). */
+function isSmoothJoin(vs: readonly PolyVertex[], prevI: number, i: number, nextI: number): boolean {
+  const tin = segmentTangent(vs[prevI]!, vs[i]!, true);
+  const tout = segmentTangent(vs[i]!, vs[nextI]!, false);
+  return !!tin && !!tout && dot(tin, tout) > 0 && Math.abs(cross(tin, tout)) < EPS_DIR;
+}
+
 export interface PolylineFilletResult {
   readonly shape: PolylineShape;
   /** Number of corners rounded. */
   readonly filleted: number;
-  /** Corners skipped: adjacent to an arc segment or with segments too short for the radius. */
+  /** Corners skipped: a kink next to an arc segment, or segments too short for the radius. Tangent joins (already rounded corners) are not counted. */
   readonly skipped: number;
 }
 
@@ -223,7 +240,8 @@ export function filletPolylineVertices(pl: PolylineShape, r: number, indices?: r
     const vPrev = vs[prevI]!;
     const v = vs[i]!;
     if (vPrev.bulge !== 0 || v.bulge !== 0) {
-      skipped++;
+      // A tangent line–arc (or arc–arc) join is smooth – e.g. an already rounded corner – not a corner.
+      if (!isSmoothJoin(vs, prevI, i, nextI)) skipped++;
       continue;
     }
     const uin = normalize(sub(vertexPoint(v), vertexPoint(vPrev)));

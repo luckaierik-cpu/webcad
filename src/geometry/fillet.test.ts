@@ -212,6 +212,26 @@ describe('filletPolylineVertices', () => {
     expect(r.filleted).toBe(0);
   });
 
+  it('rectangle with one rounded corner: the other three are rounded, tangent joins are not skipped', () => {
+    const one = filletPolylineVertices(rect, 5, [1]).shape;
+    const r = filletPolylineVertices(one, 5);
+    expect(r.filleted).toBe(3);
+    expect(r.skipped).toBe(0);
+    expect(r.shape.vertices).toHaveLength(8);
+    expect(r.shape.vertices.filter((v) => v.bulge !== 0)).toHaveLength(4);
+    // Different radius on the remaining corners, and a clockwise polyline.
+    expect(filletPolylineVertices(one, 10).filleted).toBe(3);
+    const cw = filletPolylineVertices(polylineShape([...rect.vertices].reverse(), true), 5, [0]).shape;
+    expect(filletPolylineVertices(cw, 5)).toMatchObject({ filleted: 3, skipped: 0 });
+  });
+
+  it('fully rounded polyline: nothing to fillet, nothing skipped', () => {
+    const all = filletPolylineVertices(rect, 5).shape;
+    const r = filletPolylineVertices(all, 5);
+    expect(r).toMatchObject({ filleted: 0, skipped: 0 });
+    expect(r.shape.vertices).toEqual(all.vertices);
+  });
+
   it('single selected vertex only', () => {
     const r = filletPolylineVertices(rect, 5, [2]);
     expect(r.filleted).toBe(1);

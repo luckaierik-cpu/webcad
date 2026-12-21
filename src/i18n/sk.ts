@@ -196,6 +196,10 @@ export const sk = {
     filletCurrent: (r: number) => `Aktuálne nastavenie: polomer = ${r}`,
     filletPolylineDone: (n: number, skipped: number) =>
       `Zaoblené rohy: ${n}${skipped ? `, preskočené: ${skipped} (krátke segmenty alebo susedný oblúk)` : ''}`,
+    filletPolylineZeroRadius: 'Polomer je 0 – nie je čo zaobliť. Nastavte polomer voľbou Polomer.',
+    filletPolylineNothing: 'Nie je čo zaobliť: lomená čiara nemá ostré rohy (všetky sú už zaoblené).',
+    filletPolylineNoneFit: (skipped: number) =>
+      `Nie je čo zaobliť: preskočené rohy: ${skipped} (krátke segmenty pre polomer alebo susedný oblúk).`,
     notPolyline: 'Vybraný objekt nie je lomená čiara.',
     layerNameEmpty: 'Názov vrstvy nesmie byť prázdny.',
     layerNameTooLong: 'Názov vrstvy môže mať najviac 31 znakov.',

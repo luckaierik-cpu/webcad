@@ -390,6 +390,37 @@ describe('modify tools (scripted)', () => {
     expect(e.vertices).toHaveLength(5);
   });
 
+  it('ZAOBLI P rounds the remaining corners of a rectangle with one rounded corner', async () => {
+    const t = setup();
+    await t.type('OBDLZNIK', '0,0', '@100,50');
+    const [r] = t.entities();
+    t.vars.filletRadius = 5;
+    await t.type('F');
+    await t.pickEntity(r!.id, 50, 0);
+    await t.pickEntity(r!.id, 100, 25);
+    await t.type('F', 'P');
+    await t.pickEntity(r!.id, 0, 25);
+    const e = t.entities()[0]!;
+    if (e.kind !== 'polyline') throw new Error();
+    expect(e.vertices).toHaveLength(8);
+    expect(e.vertices.filter((v) => v.bulge !== 0)).toHaveLength(4);
+    expect(t.messages.at(-1)).toBe('Zaoblené rohy: 3');
+    // Again: every corner is rounded now.
+    await t.type('F', 'P');
+    await t.pickEntity(r!.id, 0, 25);
+    expect(t.messages.at(-1)).toMatch(/^Nie je čo zaobliť: .*už zaoblené/);
+  });
+
+  it('ZAOBLI P with radius 0 says there is nothing to round', async () => {
+    const t = setup();
+    await t.type('OBDLZNIK', '0,0', '@100,50');
+    const [r] = t.entities();
+    await t.type('F', 'P');
+    await t.pickEntity(r!.id, 0, 25);
+    expect(t.messages.at(-1)).toMatch(/Polomer je 0/);
+    expect((t.entities()[0] as { readonly vertices: readonly unknown[] }).vertices).toHaveLength(4);
+  });
+
   it('ZAOBLI a line with a circle reports unsupported', async () => {
     const t = setup();
     const [a] = await lines(t, ['0,0', '10,0']);

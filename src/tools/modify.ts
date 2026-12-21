@@ -327,9 +327,16 @@ export const filletTool: ToolDef = {
           ctx.message(sk.messages.notPolyline);
           continue;
         }
+        if (ctx.vars.filletRadius <= 0) {
+          ctx.message(sk.messages.filletPolylineZeroRadius);
+          return;
+        }
         const res = filletPolylineVertices(e, ctx.vars.filletRadius);
-        if (res.filleted > 0) ctx.execute(new ReplaceEntities([e], [withShape(e, res.shape)], sk.tools.fillet));
-        ctx.message(sk.messages.filletPolylineDone(res.filleted, res.skipped));
+        if (res.filleted > 0) {
+          ctx.execute(new ReplaceEntities([e], [withShape(e, res.shape)], sk.tools.fillet));
+          ctx.message(sk.messages.filletPolylineDone(res.filleted, res.skipped));
+        } else if (res.skipped > 0) ctx.message(sk.messages.filletPolylineNoneFit(res.skipped));
+        else ctx.message(sk.messages.filletPolylineNothing);
         return;
       }
       const ea = ctx.doc.entity(first.id);
