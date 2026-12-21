@@ -46,3 +46,13 @@ Webová 2D CAD aplikácia v štýle AutoCAD-u pre mobil (Android, dotyk) aj PC. 
 - **Nevymýšľať požiadavky.** Čo nie je v PLAN.md, sa nepridáva; pri nejasnosti sa opýtať. Prípadné nápady len navrhnúť.
 - Chyby a odchýlky od plánu hlásiť otvorene (čo, prečo, aký je dopad).
 - Commity: malé, anglické správy v tvare `area: what changed` (napr. `geometry: add arc-arc intersection`).
+
+## Pravidlá práce
+- **Najprv test, potom oprava/implementácia.** Test pokrýva aj hraničné prípady.
+- **Jedna úloha = jeden commit a push.**
+- Po každom commite musí aplikácia fungovať (build + testy zelené).
+- Každý nový príkaz má **slovenský aj anglický alias**, tlačidlo na **správnej karte** lišty (ribbonu) a funguje so **Späť/Znovu**.
+- **Existujúce príkazy nemeniť.**
+- Layout testovať pri šírkach **360, 384 a 412 px**.
+- Po úlohe napísať **jednou vetou**, čo overiť na telefóne.
+- Zoznam úloh: `docs/BACKLOG.md`.
