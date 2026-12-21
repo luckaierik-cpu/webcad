@@ -85,6 +85,33 @@ for (const w of WIDTHS) {
         }
       });
 
+      test('a long prompt and long history lines wrap instead of being clipped', async ({ page }) => {
+        const input = page.locator('#cmd');
+        // An unknown command made of one long word lands in the history.
+        await input.fill('X'.repeat(80));
+        await input.press('Enter');
+        await input.fill('KOTALIN');
+        await input.press('Enter');
+        const prompt = page.getByTestId('prompt');
+        await expect(prompt).toHaveText('Počiatok prvej pomocnej čiary alebo <vybrať objekt>:');
+        for (const sel of ['[data-testid="prompt"]', '.history']) {
+          const [sw, cw] = await page.locator(sel).evaluate((el) => [el.scrollWidth, el.clientWidth]);
+          expect(sw, `${sel} overflows horizontally`).toBeLessThanOrEqual(cw);
+        }
+        // The prompt shows its whole text: no ellipsis, its box holds every line.
+        const [sh, ch, overflow] = await prompt.evaluate((el) => [el.scrollHeight, el.clientHeight, getComputedStyle(el).textOverflow]);
+        expect(sh).toBeLessThanOrEqual(ch);
+        expect(overflow).not.toBe('ellipsis');
+        // The command row stays inside the window.
+        const vp = page.viewportSize()!;
+        for (const sel of ['#cmd', '[data-key="enter"]']) {
+          await page.locator(sel).scrollIntoViewIfNeeded();
+          const b = (await page.locator(sel).boundingBox())!;
+          expect(b.x + b.width, sel).toBeLessThanOrEqual(vp.width + 0.5);
+          expect(b.y + b.height, sel).toBeLessThanOrEqual(vp.height + 0.5);
+        }
+      });
+
       if (landscape) {
         test('the ribbon is a vertical bar on the left edge', async ({ page }) => {
           const r = (await page.locator('.ribbon').boundingBox())!;
