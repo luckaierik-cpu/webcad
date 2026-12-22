@@ -322,9 +322,9 @@ Odhad rozsahu: M1 najväčší (infraštruktúra), M2 geometricky najnáročnej�
 
 ---
 
-## 8a. Mapovanie ovládania (PROVIZÓRNE) a otvorené úlohy
+## 8a. Mapovanie ovládania (FINÁLNE)
 
-**Stav testu pera (2026-12-20, čiastočný – jedna snímka z /pen-test na S26 Ultra):** dotyk perom prichádza ako `pointerType: "pen"` ✓, prst ✓, dva prsty ✓. Hover pera a bočné tlačidlo **zatiaľ neboli zachytené** (Air view je zapnutý); príčina nie je známa. Úplné výsledky dodá používateľ neskôr.
+**Stav (2026-12-22):** používateľ overil pero na telefóne (S26 Ultra), funguje; mapovanie v tabuľke nižšie je **finálne**.
 
 Spracovanie vstupu je samostatný modul `src/input/`:
 - `mapping.ts` – **jediná konfiguračná tabuľka** gesto → akcia (`POINTER_MAPPING` pre režimy `pen` a `finger`, `KEY_MAPPING`, konštanty: posun kríža, tolerancia ťuku, clona snapu),
@@ -349,9 +349,6 @@ Spracovanie vstupu je samostatný modul `src/input/`:
 - Enter, Esc a kontextové menu (⋯) sú **vždy na obrazovke**; bočné tlačidlo pera sa nepoužíva.
 - Clona snapu: myš 10 px, pero 12 px, prst 24 px.
 - Náhľad osnapu sa počíta raz za snímku pre poslednú polohu kurzora (bez oneskorenia, bez zbytočnej práce pri vysokej frekvencii hoveru).
-
-**Otvorené úlohy**
-- [ ] **Doladiť mapovanie podľa /pen-test** – po dodaní úplných výsledkov (hover: či prichádza a s akým `pointerType`/frekvenciou; bočné tlačidlo: hodnoty `button`/`buttons`, Air Command; správanie dlane). Zmeny len v `src/input/mapping.ts` (prípadne `gestures.ts`).
 
 ---
 

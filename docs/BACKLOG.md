@@ -1,12 +1,13 @@
 # BACKLOG
 
-Úlohy v poradí, v akom sa robia. Pravidlá práce: `CLAUDE.md` (sekcia „Pravidlá práce“).
+Úlohy v poradí, v akom sa robia. Pravidlá práce: `CLAUDE.md` (sekcia „Workflow“).
 
+## F0 – Základné príkazy
 - [x] **MIERKA (SCALE)** – základný bod + faktor, aj cez referenčnú dĺžku. Hraničné prípady: faktor 0 alebo záporný.
 - [x] **POLE (ARRAY)** – obdĺžnikové (riadky, stĺpce, rozostup) a kruhové (počet, uhol, stred). Hraničný prípad: počet 1.
 - [x] **ROZLOZ (EXPLODE)** lomenej čiary alebo obdĺžnika na úsečky a oblúky a **SPOJ (JOIN)** naopak. Hraničný prípad: spojenie nenadväzujúcich úsečiek.
-- [ ] **TEXT** – jednoduchý text, výška v mm, miesto ťuknutím; uložiť do projektu aj DXF.
-- [ ] **Mapovanie pera podľa /pen-test** – ČAKÁ na snímky od používateľa, zatiaľ nerobiť (pozri PLAN.md, kap. 8a).
+- [ ] **TEXT (DT)** – bod vloženia, výška v mm, uhol, jeden riadok obsahu (na telefóne systémová klávesnica); neskoršia úprava; všetky úpravy a Späť/Znovu, po zrkadlení čitateľný; staré projekty sa dajú otvoriť; DXF export aj import s diakritikou (overené cez ezdxf); reťazenie kontúr text ignoruje.
+- [x] **Mapovanie pera** – overené používateľom na telefóne, funguje; súčasné mapovanie je finálne (2026-12-22, PLAN.md, kap. 8a).
 
 ## Roadmapa: príprava dielov pre Heidenhain TNC 640 (2,5D)
 
@@ -29,6 +30,7 @@ Hotovo, keď: dodané DXF sedia s kontrolou cez ezdxf na ±0,01 mm. Riziko: SPLI
 
 ### F2 – Výber kontúr · L (po SPOJ a F1a)
 - [x] **Reťazenie** – čistá funkcia `geometry/chain.ts` s nastaviteľnou toleranciou medzery (spoločná so SPOJ; hotové s úlohou ROZLOZ/SPOJ).
+- [ ] **SPOJ – voľba „Tolerancia“** – nastaviteľná najväčšia medzera medzi koncami, ktorá sa ešte spojí.
 - [ ] **Rozbor kontúr** – smer, plocha, vnorenie obrys / kapsa / ostrov.
 - [ ] **KONTURA (CONTOUR)** – ťuknutie na hranu vyberie celú slučku; pri vetvení sa opýta.
 - [ ] **Diery** – kružnice zoskupené podľa priemeru.
