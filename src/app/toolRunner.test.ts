@@ -807,6 +807,57 @@ describe('ROZLOZ / EXPLODE and SPOJ / JOIN (scripted)', () => {
     expect(t.messages.slice(-3)).toEqual([sk.messages.joined(2, 1, 0), sk.messages.joinSeparate(1), sk.messages.joinSkipped(1)]);
   });
 
+  it('SPOJ Tolerancia: joins a gap up to the tolerance (in its middle), remembers it, one undo step', async () => {
+    const t = setup();
+    await t.type('CIARA', '0,0', '10,0', '', 'CIARA', '10.01,0', '20,0', '');
+    await t.type('SPOJ');
+    expect(t.runner.promptText).toBe('Vyberte objekty alebo [Tolerancia]:');
+    t.selection.current = t.entities().map((e) => e.id);
+    await t.type('T');
+    expect(t.runner.promptText).toBe('Tolerancia – najväčšia medzera, ktorá sa spojí <0>:');
+    await t.type('-1');
+    expect(t.messages.at(-1)).toBe(sk.messages.invalidTolerance);
+    await t.type('0.01');
+    // The selection made before the option is still there and is not confirmed by itself.
+    expect(t.runner.pendingKind).toBe('selection');
+    await t.type('');
+    expect(t.entities()).toHaveLength(1);
+    const p = poly(t.entities()[0]);
+    expect(p.vertices).toHaveLength(3);
+    expect(p.vertices[1]!.x).toBeCloseTo(10.005, 9);
+    expect(t.messages).toContain(sk.messages.usedTolerance(0.01));
+    t.undoStack.undo();
+    expect(t.entities()).toHaveLength(2);
+    // Remembered, also for a selection made before the command.
+    selectAll(t);
+    await t.type('SPOJ');
+    expect(t.entities()).toHaveLength(1);
+    t.undoStack.undo();
+    // Back to exact: Enter keeps, 0 resets; a gap over the tolerance stays.
+    await t.type('SPOJ', 'Tolerancia', '');
+    expect(t.vars.joinTol).toBe(0.01);
+    t.selection.current = t.entities().map((e) => e.id);
+    await t.type('T', '0', '');
+    expect(t.vars.joinTol).toBe(0);
+    expect(t.entities()).toHaveLength(2);
+    expect(t.messages.at(-1)).toBe(sk.messages.joinNothing);
+  });
+
+  it('SPOJ Tolerancia: 0.5 mm gap is over 0.4, texts are ignored; the option works by its button', async () => {
+    const t = setup();
+    await t.type('CIARA', '0,0', '10,0', '', 'CIARA', '10.5,0', '20,0', '', 'DT', '10,0', '', '', 'A');
+    await t.type('SPOJ');
+    t.selection.current = t.entities().map((e) => e.id);
+    t.runner.submitOption('tolerance');
+    await tick();
+    await t.type('0.4', '');
+    expect(t.entities()).toHaveLength(3);
+    await t.type('SPOJ');
+    t.selection.current = t.entities().map((e) => e.id);
+    await t.type('T', '0.5', '');
+    expect(t.entities().map((e) => e.kind).sort()).toEqual(['polyline', 'text']);
+  });
+
   it('SPOJ: a branch is not guessed', async () => {
     const t = setup();
     await t.type('CIARA', '0,0', '10,0', '', 'CIARA', '10,0', '20,5', '', 'CIARA', '10,0', '20,-5', '');

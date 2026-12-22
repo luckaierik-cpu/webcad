@@ -135,6 +135,7 @@ export const sk = {
     orSuffix: 'alebo',
     commandWithSelection: (n: number) => `Príkaz (vybraté: ${n}):`,
     selectObjects: 'Vyberte objekty:',
+    joinTolerance: (v: number) => `Tolerancia – najväčšia medzera, ktorá sa spojí <${v}>`,
     secondPoint: 'Druhý bod:',
     basePoint: 'Základný bod:',
     moveSecond: 'Druhý bod posunu:',
@@ -180,6 +181,7 @@ export const sk = {
     editTextContent: 'Obsah textu (Enter = potvrdiť)',
   },
   options: {
+    tolerance: 'Tolerancia',
     undo: 'Späť',
     close: 'Zavrieť',
     diameter: 'Priemer',
@@ -243,6 +245,8 @@ export const sk = {
     explodeSkipped: (n: number) => `Preskočené objekty: ${n} (rozložiť možno len lomenú čiaru alebo obdĺžnik).`,
     joined: (objects: number, chains: number, closed: number) =>
       `Spojené objekty: ${objects}, vzniknuté lomené čiary: ${chains}${closed ? ` (z toho uzavreté: ${closed})` : ''}`,
+    invalidTolerance: 'Tolerancia nemôže byť záporná.',
+    usedTolerance: (v: number) => `Tolerancia medzery: ${v} mm.`,
     joinNothing: 'Nič sa nespojilo – objekty na seba nenadväzujú koncovými bodmi.',
     joinSeparate: (n: number) => `Nespojené objekty: ${n} (nenadväzujú koncovým bodom na iný vybraný objekt).`,
     joinBranch: (n: number) => `Vetvenie: ${n}× sa v jednom bode stretávajú viac ako dva konce – tam sa nespája.`,

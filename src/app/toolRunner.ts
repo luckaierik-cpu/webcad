@@ -131,7 +131,7 @@ export class ToolRunner implements ToolContext {
     return new Promise((resolve, reject) => this.setPending({ kind: 'text', req, resolve, reject }));
   }
   getSelection(req: SelectionRequest): Promise<SelectionResult> {
-    const pre = this.host.takePreselection();
+    const pre = req.resume ? [] : this.host.takePreselection();
     if (pre.length > 0) {
       this.host.message(`${formatPrompt(req.prompt)} ${sk.messages.selectedCount(pre.length)}`);
       return Promise.resolve({ type: 'selection', ids: pre });
@@ -265,6 +265,8 @@ export class ToolRunner implements ToolContext {
     this.host.message(`${this.promptText} ${text}`);
 
     if (p.kind === 'selection') {
+      const option = matchOption(text, p.req.options ?? []);
+      if (option) return this.settleOption(p, option.key);
       if (text) return this.host.message(sk.messages.selectHint);
       const ids = this.host.currentSelection();
       this.host.clearSelection();

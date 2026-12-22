@@ -16,15 +16,18 @@ import { AddEntities, RemoveEntities, ReplaceEntities } from '../commands/entity
 import { makeEntity, type CurveEntity, type Entity } from '../model/entities';
 import { isVisible } from '../model/query';
 import { sk } from '../i18n/sk';
-import { OPT_NO, OPT_POLAR, OPT_POLYLINE, OPT_RADIUS, OPT_RECTANGULAR, OPT_REFERENCE, OPT_THROUGH, OPT_UNDO, OPT_YES } from './options';
-import type { ToolContext, ToolDef } from './types';
+import { OPT_NO, OPT_POLAR, OPT_POLYLINE, OPT_RADIUS, OPT_RECTANGULAR, OPT_REFERENCE, OPT_THROUGH, OPT_TOLERANCE, OPT_UNDO, OPT_YES } from './options';
+import type { SelectionResult, ToolContext, ToolDef } from './types';
 
 /** Same entity identity with new geometry. */
 const withShape = (e: Entity, s: AnyShape): Entity => makeEntity(s, e.id, e.layerId);
 
 /** Asks for objects; returns the entities (empty when the user just pressed Enter). */
 async function selectEntities(ctx: ToolContext): Promise<Entity[]> {
-  const sel = await ctx.getSelection({ prompt: sk.prompts.selectObjects });
+  return resolveSelection(ctx, await ctx.getSelection({ prompt: sk.prompts.selectObjects }));
+}
+
+function resolveSelection(ctx: ToolContext, sel: SelectionResult): Entity[] {
   if (sel.type !== 'selection') return [];
   const ents = sel.ids.map((id) => ctx.doc.entity(id)).filter((e): e is Entity => e !== undefined);
   ctx.highlight(ents.map((e) => e.id));
@@ -132,6 +135,16 @@ export async function positiveLength(
     if (r.type !== 'number') return null;
     if (r.value > EPS_POINT) return r.value;
     ctx.message(sk.messages.invalidDistance);
+  }
+}
+
+/** Asks for a gap tolerance (mm); 0 = the ends must meet. Enter keeps the current one. */
+export async function askTolerance(ctx: ToolContext, prompt: (current: number) => string, current: number): Promise<number> {
+  for (;;) {
+    const r = await ctx.getDistance({ prompt: prompt(current) });
+    if (r.type !== 'number') return current;
+    if (r.value >= 0) return r.value;
+    ctx.message(sk.messages.invalidTolerance);
   }
 }
 
@@ -295,10 +308,18 @@ export const joinTool: ToolDef = {
   names: ['SPOJ', 'JOIN', 'J'],
   label: sk.tools.join,
   async run(ctx) {
-    const selected = await selectEntities(ctx);
+    const request = { prompt: sk.prompts.selectObjects, options: [OPT_TOLERANCE] };
+    let sel = await ctx.getSelection(request);
+    while (sel.type === 'option') {
+      ctx.vars.joinTol = await askTolerance(ctx, sk.prompts.joinTolerance, ctx.vars.joinTol);
+      sel = await ctx.getSelection({ ...request, resume: true });
+    }
+    const selected = resolveSelection(ctx, sel);
     if (!selected.length) return;
     const ents = selected.filter(hasEnds);
-    const { chains, branches } = chainShapes(ents);
+    const tol = ctx.vars.joinTol;
+    if (tol > 0) ctx.message(sk.messages.usedTolerance(tol));
+    const { chains, branches } = chainShapes(ents, tol);
     // A single open polyline whose ends meet becomes a closed one.
     const joined = chains.filter((c) => c.links.length > 1 || (c.closed && ents[c.links[0]!.index]!.kind === 'polyline'));
     if (joined.length) {

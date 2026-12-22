@@ -27,6 +27,8 @@ export type DistanceResult =
 
 export type SelectionResult =
   | { readonly type: 'selection'; readonly ids: readonly EntityId[] }
+  /** The objects selected so far stay selected. */
+  | { readonly type: 'option'; readonly key: string }
   /** Enter with an empty selection. */
   | { readonly type: 'enter' };
 
@@ -65,6 +67,9 @@ export interface TextRequest {
 
 export interface SelectionRequest {
   readonly prompt: string;
+  readonly options?: readonly PromptOption[];
+  /** Goes on with the selection in progress (after an option) instead of taking it as finished. */
+  readonly resume?: boolean;
 }
 
 export interface EntityRequest {
@@ -100,10 +105,18 @@ export interface ToolVars {
   /** Height (mm) and angle (radians) of the last text. */
   textHeight: number;
   textAngle: number;
+  /** Largest gap SPOJ closes (mm); 0 = the ends must meet. */
+  joinTol: number;
 }
 
 /** Settings at start (AutoCAD metric template: text height 2.5). */
-export const defaultToolVars = (): ToolVars => ({ offsetDist: null, filletRadius: 0, textHeight: 2.5, textAngle: 0 });
+export const defaultToolVars = (): ToolVars => ({
+  offsetDist: null,
+  filletRadius: 0,
+  textHeight: 2.5,
+  textAngle: 0,
+  joinTol: 0,
+});
 
 export interface PointRequest {
   readonly prompt: string;

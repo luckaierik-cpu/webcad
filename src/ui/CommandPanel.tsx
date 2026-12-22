@@ -19,7 +19,7 @@ export function CommandPanel({ inputRef }: { inputRef: RefObject<HTMLInputElemen
   const activeTool = useStore(c.store, (s) => s.activeToolId);
   const removeMode = useStore(c.store, (s) => s.removeMode);
   // Touch alternative to Shift+click: a toggle that makes picks/windows remove from the selection.
-  const showSelectionChips = options.length === 0 && selecting && (selectionCount > 0 || activeTool !== null);
+  const showSelectionChips = selecting && (selectionCount > 0 || activeTool !== null);
   const historyRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {

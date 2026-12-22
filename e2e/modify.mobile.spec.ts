@@ -189,3 +189,19 @@ test('Rozložiť and Spojiť from the Upraviť tab: rectangle → 4 lines → cl
   await tapTool(page, 'redo');
   expect(await kinds()).toEqual(['polyline']);
 });
+
+test('Spojiť with the Tolerancia button: the selection stays, a 0.01 mm gap closes', async ({ page }) => {
+  await cmd(page, 'CIARA', '0,0', '20,0', '', 'CIARA', '20.01,0', '40,10', '', 'ZOOM', 'R');
+  await tapTool(page, 'join');
+  const p = await pen(page);
+  await p.drag(await toPage(page, { x: -2, y: 12 }), await toPage(page, { x: 42, y: -2 }));
+  await p.close();
+  expect((await state(page)).selection).toHaveLength(2);
+  await expect(page.locator('[data-action="clear-selection"]')).toBeVisible();
+  await page.locator('[data-option="tolerance"]').tap();
+  await keypad(page, '0.01');
+  expect((await state(page)).selection).toHaveLength(2);
+  await page.locator('[data-key="enter"]').tap();
+  expect((await state(page)).entities.map((e) => e.kind)).toEqual(['polyline']);
+  expect((await state(page)).selection).toHaveLength(0);
+});
