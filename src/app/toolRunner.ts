@@ -21,6 +21,8 @@ import {
   type DistanceResult,
   type EntityRequest,
   type EntityResult,
+  type NumberRequest,
+  type NumberResult,
   type PointRequest,
   type PointResult,
   type PromptOption,
@@ -57,6 +59,7 @@ type Pending =
   | ({ kind: 'angle'; req: AngleRequest } & Settle<AngleResult>)
   | ({ kind: 'selection'; req: SelectionRequest } & Settle<SelectionResult>)
   | ({ kind: 'entity'; req: EntityRequest } & Settle<EntityResult>)
+  | ({ kind: 'number'; req: NumberRequest } & Settle<NumberResult>)
   | ({ kind: 'choice'; req: ChoiceRequest } & Settle<ChoiceResult>);
 
 export type PendingKind = Pending['kind'];
@@ -114,6 +117,9 @@ export class ToolRunner implements ToolContext {
   }
   getAngle(req: AngleRequest): Promise<AngleResult> {
     return new Promise((resolve, reject) => this.setPending({ kind: 'angle', req, resolve, reject }));
+  }
+  getNumber(req: NumberRequest): Promise<NumberResult> {
+    return new Promise((resolve, reject) => this.setPending({ kind: 'number', req, resolve, reject }));
   }
   getSelection(req: SelectionRequest): Promise<SelectionResult> {
     const pre = this.host.takePreselection();
@@ -268,6 +274,10 @@ export class ToolRunner implements ToolContext {
         if (coord) return this.submitPoint(resolveCoordinate(coord, this.lastPointValue));
         break;
       }
+      case 'number': {
+        if (num !== null) return this.settle(p, { type: 'number', value: num });
+        break;
+      }
       case 'angle': {
         if (num !== null) return this.settle(p, { type: 'angle', value: degToRad(num) });
         if (coord) return this.submitPoint(resolveCoordinate(coord, this.lastPointValue));
@@ -301,7 +311,7 @@ export class ToolRunner implements ToolContext {
         return this.settle(p, { type: 'angle', value: angleOf(sub(pt, p.req.base)) });
       }
       default:
-        return; // selection / entity picks are routed via submitEntity; choices ignore points
+        return; // selection / entity picks are routed via submitEntity; numbers and choices ignore points
     }
   }
 

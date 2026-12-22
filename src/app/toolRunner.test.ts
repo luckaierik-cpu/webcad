@@ -3,6 +3,7 @@ import { arcEndPoint, arcMidPoint, arcStartPoint } from '../geometry/arc';
 import { dimensionText } from '../geometry/dimension';
 import { vec } from '../geometry/vec';
 import { UndoStack } from '../commands/undoStack';
+import { AddLayer, SetCurrentLayer } from '../commands/layerCommands';
 import { CadDocument } from '../model/document';
 import type { Entity, EntityId } from '../model/entities';
 import type { InstantCommand } from '../tools/registry';
@@ -573,6 +574,177 @@ describe('MIERKA / SCALE (scripted)', () => {
     expect(r.vertices.map((v) => [v.x, v.y])).toContainEqual([8, 4]);
     t.undoStack.undo();
     expect(t.entities()[0]).toMatchObject({ r: 2 });
+  });
+});
+
+describe('POLE / ARRAY (scripted)', () => {
+  /** One circle r 1 at (10, 0), preselected. */
+  async function oneCircle(t: ReturnType<typeof setup>) {
+    await t.type('KRUZNICA', '10,0', '1');
+    t.selection.pre = [t.entities()[0]!.id];
+  }
+  const centers = (t: ReturnType<typeof setup>) =>
+    t.entities().map((e) => {
+      if (e.kind !== 'circle') throw new Error('not a circle');
+      return [Math.round(e.center.x * 1e6) / 1e6 + 0, Math.round(e.center.y * 1e6) / 1e6 + 0];
+    });
+
+  it('rectangular (Enter = default): 2 rows, 3 columns; one undo step, redo', async () => {
+    const t = setup();
+    await oneCircle(t);
+    await t.type('POLE', '', '2', '3', '20', '15');
+    const all = [[10, 0], [25, 0], [40, 0], [10, 20], [25, 20], [40, 20]];
+    expect(centers(t)).toEqual(all);
+    expect(new Set(t.entities().map((e) => e.id)).size).toBe(6);
+    expect(t.messages.at(-1)).toBe(sk.messages.arrayDone(6, 5));
+    expect(t.runner.activeTool).toBeNull();
+    t.undoStack.undo();
+    expect(centers(t)).toEqual([[10, 0]]);
+    t.undoStack.redo();
+    expect(centers(t)).toEqual(all);
+  });
+
+  it('names ARRAY and AR; options by Slovak and English letters', async () => {
+    for (const [name, opt] of [['ARRAY', 'O'], ['AR', 'R'], ['pole', 'Obdĺžnikové']] as const) {
+      const t = setup();
+      await oneCircle(t);
+      await t.type(name, opt, '1', '2', '5');
+      expect(centers(t)).toEqual([[10, 0], [15, 0]]);
+    }
+    for (const opt of ['K', 'P']) {
+      const t = setup();
+      await oneCircle(t);
+      await t.type('POLE', opt, '0,0', '2', '');
+      expect(centers(t)).toEqual([[10, 0], [-10, 0]]);
+    }
+  });
+
+  it('one row asks only for the column spacing, one column only for the row spacing; negative = left / down', async () => {
+    const t = setup();
+    await oneCircle(t);
+    await t.type('POLE', 'O', '', '2');
+    expect(t.runner.promptText).toBe(formatPrompt(sk.prompts.arrayColumnSpacing));
+    await t.type('-4');
+    expect(centers(t)).toEqual([[10, 0], [6, 0]]);
+    t.selection.pre = [t.entities()[0]!.id];
+    await t.type('POLE', 'O', '2', '', '-3');
+    expect(centers(t).at(-1)).toEqual([10, -3]);
+  });
+
+  it('spacing from two picked points', async () => {
+    const t = setup();
+    await oneCircle(t);
+    await t.type('POLE', 'O', '1', '2', '0,0', '3,4');
+    expect(centers(t)).toEqual([[10, 0], [15, 0]]);
+  });
+
+  it('count 1: message, nothing changes, no undo step', async () => {
+    const t = setup();
+    await oneCircle(t);
+    const id = t.entities()[0]!.id;
+    for (const inputs of [['O', '1', '1'], ['O', '', ''], ['K', '0,0', '1']]) {
+      t.selection.pre = [id];
+      await t.type('POLE', ...inputs);
+      expect(t.messages.at(-1)).toBe(sk.messages.arrayOnlyOne);
+      expect(t.runner.activeTool).toBeNull();
+    }
+    expect(t.entities()).toHaveLength(1);
+    t.undoStack.undo(); // the circle itself: the array added no step
+    expect(t.entities()).toHaveLength(0);
+  });
+
+  it('counts 0, negative and fractional are rejected and asked again; points are not counts', async () => {
+    const t = setup();
+    await oneCircle(t);
+    await t.type('POLE', 'O');
+    for (const bad of ['0', '-3', '2.5']) {
+      await t.type(bad);
+      expect(t.messages.at(-1)).toBe(sk.messages.arrayCountInvalid);
+    }
+    await t.type('5,5');
+    expect(t.messages.at(-1)).toBe(sk.messages.invalidInput);
+    t.runner.submitPoint(vec(3, 4));
+    await tick();
+    expect(t.runner.promptText).toBe(formatPrompt(sk.prompts.arrayRows));
+  });
+
+  it('too many objects are rejected (rows × columns × selected objects)', async () => {
+    const t = setup();
+    await oneCircle(t);
+    await t.type('POLE', 'O', '100000');
+    expect(t.messages.at(-1)).toBe(sk.messages.arrayTooMany(10_000));
+    await t.type('100', '101');
+    expect(t.messages.at(-1)).toBe(sk.messages.arrayTooMany(100));
+    await t.type('2', '0');
+    expect(t.messages.at(-1)).toBe(sk.messages.arrayZeroSpacing);
+    expect(t.entities()).toHaveLength(1);
+    await t.type('5', '5');
+    expect(t.entities()).toHaveLength(200);
+  });
+
+  it('polar: 4 items over 360° around the center, one undo step', async () => {
+    const t = setup();
+    await oneCircle(t);
+    await t.type('POLE', 'K', '0,0', '4', '360');
+    expect(centers(t)).toEqual([[10, 0], [0, 10], [-10, 0], [0, -10]]);
+    t.undoStack.undo();
+    expect(centers(t)).toEqual([[10, 0]]);
+  });
+
+  it('polar: partial, negative (clockwise) and picked angle; objects rotate', async () => {
+    const t = setup();
+    await oneCircle(t);
+    await t.type('POLE', 'K', '0,0', '3', '-180');
+    expect(centers(t)).toEqual([[10, 0], [0, -10], [-10, 0]]);
+    const u = setup();
+    await u.type('CIARA', '5,0', '10,0', '');
+    u.selection.pre = [u.entities()[0]!.id];
+    await u.type('POLE', 'K', '0,0', '2');
+    u.runner.submitPoint(vec(0, 7)); // direction 90°
+    await tick();
+    const e = u.entities()[1]!;
+    if (e.kind !== 'line') throw new Error();
+    expect(e.p1.x).toBeCloseTo(0, 9);
+    expect(e.p1.y).toBeCloseTo(5, 9);
+    expect(e.p2.y).toBeCloseTo(10, 9);
+  });
+
+  it('polar: angle 0 and over 360° are rejected and asked again', async () => {
+    const t = setup();
+    await oneCircle(t);
+    await t.type('POLE', 'K', '0,0', '3');
+    for (const bad of ['0', '400', '-361']) {
+      await t.type(bad);
+      expect(t.messages.at(-1)).toBe(sk.messages.arrayAngleInvalid);
+    }
+    await t.type('90');
+    expect(t.entities()).toHaveLength(3);
+  });
+
+  it('polar preview: the copies for the angle under the cursor', async () => {
+    const t = setup();
+    await oneCircle(t);
+    await t.type('POLE', 'K', '0,0', '3');
+    expect(t.runner.preview(vec(0, 5)).filter((s) => s.kind === 'circle')).toHaveLength(2);
+    expect(t.runner.preview(vec(5, 0)).filter((s) => s.kind === 'circle')).toHaveLength(0);
+  });
+
+  it('copies stay on the layer of their source; Enter at a spacing and Esc change nothing', async () => {
+    const t = setup();
+    await oneCircle(t);
+    const src = t.entities()[0]!;
+    await t.type('POLE', 'O', '2', '2', '');
+    expect(t.runner.activeTool).toBeNull();
+    t.selection.pre = [src.id];
+    await t.type('POLE', 'O', '2');
+    t.runner.cancel();
+    await tick();
+    expect(t.entities()).toHaveLength(1);
+    t.undoStack.execute(new AddLayer({ id: 'L9', name: 'Iná', color: 1, visible: true, locked: false }));
+    t.undoStack.execute(new SetCurrentLayer('L9'));
+    t.selection.pre = [src.id];
+    await t.type('POLE', 'O', '2', '1', '5');
+    expect(t.entities().map((e) => e.layerId)).toEqual([src.layerId, src.layerId]);
   });
 });
 

@@ -41,6 +41,10 @@ export type AngleResult =
   | { readonly type: 'option'; readonly key: string }
   | { readonly type: 'enter' };
 
+export type NumberResult =
+  | { readonly type: 'number'; readonly value: number }
+  | { readonly type: 'enter' };
+
 export type ChoiceResult = { readonly type: 'option'; readonly key: string } | { readonly type: 'enter' };
 
 export interface SelectionRequest {
@@ -62,6 +66,10 @@ export interface AngleRequest {
   /** Picking a point yields the direction angle from base. */
   readonly base: Vec2;
   readonly preview?: (cursor: Vec2) => readonly AnyShape[];
+}
+
+export interface NumberRequest {
+  readonly prompt: string;
 }
 
 export interface ChoiceRequest {
@@ -105,6 +113,8 @@ export interface ToolContext {
   getPoint(req: PointRequest): Promise<PointResult>;
   getDistance(req: DistanceRequest): Promise<DistanceResult>;
   getAngle(req: AngleRequest): Promise<AngleResult>;
+  /** Typed number that is not a length, e.g. a count (points are ignored). */
+  getNumber(req: NumberRequest): Promise<NumberResult>;
   /** Object selection (tap, window, crossing). Uses the pre-selection when there is one. */
   getSelection(req: SelectionRequest): Promise<SelectionResult>;
   /** Picks one editable entity. */

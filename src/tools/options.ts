@@ -14,6 +14,8 @@ export const OPT_YES: PromptOption = { key: 'yes', label: sk.options.yes, aliase
 export const OPT_NO: PromptOption = { key: 'no', label: sk.options.no };
 export const OPT_HORIZONTAL: PromptOption = { key: 'horizontal', label: sk.options.horizontal, shortcut: 'H' };
 export const OPT_REFERENCE: PromptOption = { key: 'reference', label: sk.options.reference, shortcut: 'R' };
+export const OPT_RECTANGULAR: PromptOption = { key: 'rectangular', label: sk.options.rectangular, aliases: ['R'] };
+export const OPT_POLAR: PromptOption = { key: 'polar', label: sk.options.polar, aliases: ['P'] };
 export const OPT_VERTICAL: PromptOption = { key: 'vertical', label: sk.options.vertical, shortcut: 'V' };
 
 /** Shortcut of an option: explicit, else its first letter (must be unique within one prompt). */

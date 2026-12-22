@@ -88,6 +88,12 @@ export const icons: Record<string, ReactElement> = {
       <path d="M11.5 12.5 18 6M14 6h4v4" />
     </svg>
   ),
+  array: (
+    <svg viewBox="0 0 24 24" {...P}>
+      <rect x="4" y="14" width="6" height="6" />
+      <path d="M4 4h6v6H4zM14 4h6v6h-6zM14 14h6v6h-6z" strokeDasharray="2.5 2" />
+    </svg>
+  ),
   mirror: (
     <svg viewBox="0 0 24 24" {...P}>
       <path d="M12 3v18" strokeDasharray="2.5 2" />

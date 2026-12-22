@@ -3,6 +3,7 @@ import { arcTool, circleTool, lineTool, plineTool, rectTool } from './draw';
 import { dimAlignedTool, dimDiameterTool, dimLinearTool, dimRadiusTool } from './dimension';
 import type { ToolDef } from './types';
 import {
+  arrayTool,
   copyTool,
   eraseTool,
   extendTool,
@@ -33,6 +34,7 @@ export const TOOLS: readonly ToolDef[] = [
   extendTool,
   filletTool,
   scaleTool,
+  arrayTool,
   dimLinearTool,
   dimAlignedTool,
   dimRadiusTool,

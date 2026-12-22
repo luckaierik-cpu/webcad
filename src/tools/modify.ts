@@ -1,3 +1,4 @@
+import { polarArrayAngles, rectangularArrayOffsets } from '../geometry/array';
 import { bboxExpand, bboxIntersects, bboxOfShape } from '../geometry/bbox';
 import { paramOf } from '../geometry/curve';
 import { extendShape } from '../geometry/extend';
@@ -5,6 +6,7 @@ import { filletPolylineVertices, filletPrimitives, type FilletFailure } from '..
 import { offsetThrough, offsetTowards } from '../geometry/offset';
 import { segmentCount } from '../geometry/polyline';
 import { isCurve, lineShape, type AnyShape, type Shape } from '../geometry/shapes';
+import { angleOf, TAU } from '../geometry/angle';
 import { EPS_POINT } from '../geometry/tolerance';
 import { mirrorShape, rotateShape, scaleShape, translateShape } from '../geometry/transform';
 import { trimShape } from '../geometry/trim';
@@ -13,7 +15,7 @@ import { AddEntities, RemoveEntities, ReplaceEntities } from '../commands/entity
 import { makeEntity, type CurveEntity, type Entity } from '../model/entities';
 import { isVisible } from '../model/query';
 import { sk } from '../i18n/sk';
-import { OPT_NO, OPT_POLYLINE, OPT_RADIUS, OPT_REFERENCE, OPT_THROUGH, OPT_UNDO, OPT_YES } from './options';
+import { OPT_NO, OPT_POLAR, OPT_POLYLINE, OPT_RADIUS, OPT_RECTANGULAR, OPT_REFERENCE, OPT_THROUGH, OPT_UNDO, OPT_YES } from './options';
 import type { ToolContext, ToolDef } from './types';
 
 /** Same entity identity with new geometry. */
@@ -175,6 +177,93 @@ export const scaleTool: ToolDef = {
       else ctx.message(sk.messages.invalidScale);
     }
     apply(factor);
+  },
+};
+
+/** Most objects one array may consist of (including the originals): keeps a typo from freezing a phone. */
+const MAX_ARRAY_OBJECTS = 10_000;
+/** Most copies drawn while the cursor moves. */
+const MAX_ARRAY_PREVIEW = 500;
+
+/** Asks for a whole number from 1 to max until one is given; Enter gives def (null = end the command). */
+async function askCount(ctx: ToolContext, prompt: string, max: number, def: number | null): Promise<number | null> {
+  for (;;) {
+    const r = await ctx.getNumber({ prompt });
+    if (r.type === 'enter') return def;
+    if (!Number.isInteger(r.value) || r.value < 1) ctx.message(sk.messages.arrayCountInvalid);
+    else if (r.value > max) ctx.message(sk.messages.arrayTooMany(max));
+    else return r.value;
+  }
+}
+
+/** Asks for a signed non-zero spacing; null on Enter. A single row / column needs none (0). */
+async function askSpacing(ctx: ToolContext, prompt: string, count: number): Promise<number | null> {
+  if (count === 1) return 0;
+  for (;;) {
+    const r = await ctx.getDistance({ prompt });
+    if (r.type !== 'number') return null;
+    if (Math.abs(r.value) > EPS_POINT) return r.value;
+    ctx.message(sk.messages.arrayZeroSpacing);
+  }
+}
+
+/** Adds the copies as one undo step; every copy stays on the layer of its source. */
+function addArrayCopies(ctx: ToolContext, ents: readonly Entity[], copies: readonly AnyShape[][]): void {
+  const added = copies.flatMap((shapes) => shapes.map((s, i) => makeEntity(s, ctx.newId(), ents[i]!.layerId)));
+  ctx.execute(new AddEntities(added, sk.tools.array));
+  ctx.message(sk.messages.arrayDone(copies.length + 1, added.length));
+}
+
+async function rectangularArray(ctx: ToolContext, ents: readonly Entity[], maxItems: number): Promise<void> {
+  const rows = await askCount(ctx, sk.prompts.arrayRows, maxItems, 1);
+  if (rows === null) return;
+  const columns = await askCount(ctx, sk.prompts.arrayColumns, Math.floor(maxItems / rows), 1);
+  if (columns === null) return;
+  if (rows * columns === 1) return ctx.message(sk.messages.arrayOnlyOne);
+  const dy = await askSpacing(ctx, sk.prompts.arrayRowSpacing, rows);
+  if (dy === null) return;
+  const dx = await askSpacing(ctx, sk.prompts.arrayColumnSpacing, columns);
+  if (dx === null) return;
+  const offsets = rectangularArrayOffsets(rows, columns, dy, dx);
+  if (offsets) addArrayCopies(ctx, ents, offsets.map((d) => ents.map((e) => translateShape(e, d))));
+}
+
+async function polarArray(ctx: ToolContext, ents: readonly Entity[], maxItems: number): Promise<void> {
+  const c = await ctx.getPoint({ prompt: sk.prompts.arrayCenter });
+  if (c.type !== 'point') return;
+  const center = c.p;
+  const count = await askCount(ctx, sk.prompts.arrayCount, maxItems, null);
+  if (count === null) return;
+  if (count === 1) return ctx.message(sk.messages.arrayOnlyOne);
+  const rotated = (angles: readonly number[]) => angles.map((a) => ents.map((e) => rotateShape(e, center, a)));
+  const previewItems = Math.max(1, Math.floor(MAX_ARRAY_PREVIEW / ents.length));
+  for (;;) {
+    const a = await ctx.getAngle({
+      prompt: sk.prompts.arrayFillAngle,
+      base: center,
+      preview: (p) => {
+        const angles = polarArrayAngles(count, angleOf(sub(p, center))) ?? [];
+        return [lineShape(center, p), ...rotated(angles.slice(0, previewItems)).flat()];
+      },
+    });
+    if (a.type === 'option') return;
+    const angles = polarArrayAngles(count, a.type === 'enter' ? TAU : a.value);
+    if (angles) return addArrayCopies(ctx, ents, rotated(angles));
+    ctx.message(sk.messages.arrayAngleInvalid);
+  }
+}
+
+export const arrayTool: ToolDef = {
+  id: 'array',
+  names: ['POLE', 'ARRAY', 'AR'],
+  label: sk.tools.array,
+  async run(ctx) {
+    const ents = await selectEntities(ctx);
+    if (!ents.length) return;
+    const maxItems = Math.max(1, Math.floor(MAX_ARRAY_OBJECTS / ents.length));
+    const t = await ctx.getChoice({ prompt: sk.prompts.arrayType, options: [OPT_RECTANGULAR, OPT_POLAR] });
+    if (t.type === 'option' && t.key === 'polar') await polarArray(ctx, ents, maxItems);
+    else await rectangularArray(ctx, ents, maxItems);
   },
 };
 

@@ -135,3 +135,38 @@ test('Mierka from the Upraviť tab: factor 2, Referencia 20 → 5, Späť/Znovu'
   await tapTool(page, 'redo');
   expect((await state(page)).entities[0]).toMatchObject({ p2: { x: 5, y: 0 } });
 });
+
+test('Pole from the Upraviť tab: rectangular 2 × 3 and polar 4 × 360°, Späť/Znovu', async ({ page }) => {
+  await cmd(page, 'C', '20,0', '3', 'ZOOM', 'R');
+  const pickCircle = async () => {
+    const p = await pen(page);
+    const at = await toPage(page, { x: 23, y: 0 });
+    await p.tap(at.x, at.y);
+    await p.close();
+  };
+  await pickCircle();
+  await tapTool(page, 'array');
+  expect((await state(page)).activeTool).toBe('array');
+  await page.locator('[data-option="rectangular"]').tap();
+  for (const v of ['2', '3', '10', '15']) await keypad(page, v);
+  let ents = (await state(page)).entities;
+  expect(ents).toHaveLength(6);
+  expect(ents[5]).toMatchObject({ kind: 'circle', center: { x: 50, y: 10 }, r: 3 });
+  await tapTool(page, 'undo');
+  expect((await state(page)).entities).toHaveLength(1);
+  await tapTool(page, 'redo');
+  expect((await state(page)).entities).toHaveLength(6);
+  await tapTool(page, 'undo');
+
+  await pickCircle();
+  await tapTool(page, 'array');
+  await page.locator('[data-option="polar"]').tap();
+  await keypad(page, '0,0');
+  await keypad(page, '4');
+  await page.locator('[data-key="enter"]').tap(); // default 360°
+  ents = (await state(page)).entities;
+  expect(ents).toHaveLength(4);
+  const c = ents[2]!.center as { x: number; y: number };
+  expect(c.x).toBeCloseTo(-20, 9);
+  expect(c.y).toBeCloseTo(0, 9);
+});
