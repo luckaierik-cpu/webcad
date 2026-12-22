@@ -17,7 +17,8 @@ Web 2D CAD application in AutoCAD style for mobile (Android, touch) and PC. Deta
 - Run Playwright with `--trace off` (trace only when debugging a failed test)
 
 ## Architecture (do not change without approval)
-- Layers and dependency direction: `util` (no dependencies) → `geometry` → `model` → `commands` → `tools`/`snap`/`io` → `render`/`input`/`ui`/`app`.
+- Layers and dependency direction: `util` (no dependencies) → `geometry` → `model` → `cam`/`commands` → `tools`/`snap`/`io` → `render`/`input`/`ui`/`app`. `cam` and `commands` do not import each other; `snap` does not import `cam`.
+- `src/cam` (since phase F3 of `docs/BACKLOG.md`) holds pure CAM logic without DOM/React; CAM data types live in `src/model/cam.ts`, the Klartext writer and TOOL.T reader in `src/io/klartext`. Extend `src/architecture.test.ts` when the layer is created.
 - `src/io` (file formats JSON/DXF, autosave) is a pure layer: strings in/out; storage (localStorage) and files are provided by `app`/`ui`.
 - `src/geometry` and `src/model` **must not** import DOM, Canvas, React or anything from higher layers. Enforced by `src/architecture.test.ts`.
 - Geometry = **pure functions** (no side effects, no mutation of inputs). Every new public function in `geometry/` has a unit test including edge cases (parallel, touching, zero length, angle across 0/2π).
@@ -33,6 +34,12 @@ Web 2D CAD application in AutoCAD style for mobile (Android, touch) and PC. Deta
 - `Arc` is always CCW (`start` → `end`). Arc segments of polylines via `bulge = tan(θ/4)`.
 - Tolerances only from `src/geometry/tolerance.ts` – no magic `1e-6` in code.
 - Command-line input: decimal **point**, comma separates coordinates.
+
+## CAM rules (Heidenhain TNC 640, since phase F3)
+- Output is Klartext `.H` only (ASCII, CRLF); no ISO G-code. Radius compensation is done by the control (`RL`/`RR`).
+- The TNC software version is a required setting **without a default**; `.H` export stays blocked until it is set.
+- TOOL.T is **read-only**: import only, never write or export it.
+- `Deska_zebra.H` in the `Programovanie-cnc` repo is a transcript from a PDF, not a machine original – not a binding format reference.
 
 ## Quality
 - TypeScript `strict`, no `any` (exception only with a comment explaining why), no `// @ts-ignore`.

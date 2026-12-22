@@ -7,4 +7,64 @@
 - [ ] **ROZLOZ (EXPLODE)** lomenej čiary alebo obdĺžnika na úsečky a oblúky a **SPOJ (JOIN)** naopak. Hraničný prípad: spojenie nenadväzujúcich úsečiek.
 - [ ] **TEXT** – jednoduchý text, výška v mm, miesto ťuknutím; uložiť do projektu aj DXF.
 - [ ] **Mapovanie pera podľa /pen-test** – ČAKÁ na snímky od používateľa, zatiaľ nerobiť (pozri PLAN.md, kap. 8a).
-- [ ] **Neskôr: 3D (extrude, STL) a CAM pre Heidenhain TNC 640** – len návrh do PLAN.md, nerobiť (návrh je v PLAN.md, kap. 9).
+
+## Roadmapa: príprava dielov pre Heidenhain TNC 640 (2,5D)
+
+Schválené používateľom 2026-12-22. Fázy idú za sebou: F1a → F2 → F3 → F4; F1b a F5 nič neblokujú. Náročnosť: S = 1 commit, M = 2–4, L = 5 a viac.
+
+### F1a – DXF: jednotky a hlásenia · S
+- [ ] **Prepočet jednotiek** – `$INSUNITS` (palce, cm, m…) prepočítať na mm; výkres bez jednotiek = mm.
+- [ ] **Hlásenie preskočených entít** – každá entita je buď importovaná, alebo vypísaná s typom a počtom.
+
+Hotovo, keď: výkres v palcoch má po importe správne rozmery v mm a súčet importovaných a vypísaných entít sedí s obsahom súboru.
+
+### F1b – DXF: ďalšie entity · M – ČAKÁ na reálne DXF od používateľa
+Neblokuje F2 ani F3.
+- [ ] **INSERT** – bloky rozložiť na entity.
+- [ ] **SPLINE, ELLIPSE** – náhrada oblúkmi a úsečkami v zadanej tolerancii.
+- [ ] **TEXT, MTEXT** – až po úlohe TEXT.
+- [ ] **Duplicitné čiary** – nájsť a ohlásiť.
+
+Hotovo, keď: dodané DXF sedia s kontrolou cez ezdxf na ±0,01 mm. Riziko: SPLINE dá stovky krátkych úsečiek → trhaný posuv na stroji.
+
+### F2 – Výber kontúr · L (po SPOJ a F1a)
+- [ ] **Reťazenie** – čistá funkcia `geometry/chain.ts` s nastaviteľnou toleranciou medzery (spoločná so SPOJ).
+- [ ] **Rozbor kontúr** – smer, plocha, vnorenie obrys / kapsa / ostrov.
+- [ ] **KONTURA (CONTOUR)** – ťuknutie na hranu vyberie celú slučku; pri vetvení sa opýta.
+- [ ] **Diery** – kružnice zoskupené podľa priemeru.
+- [ ] **Kontrola** – medzery a samopretnutia s vyznačením miesta na výkrese.
+
+Hotovo, keď: v ukážkovom dielci nájde 1 obrys, 4× Ø12, Ø40 a drážku; medzeru 0,005 mm spojí, 0,5 mm ohlási a ukáže. Riziko: takmer dotýkajúce sa čiary z cudzích DXF.
+
+### F3 – CAM 2,5D pre TNC 640 · L (po F2)
+- [ ] **Základ** – vrstva `cam` a jej pravidlo v `src/architecture.test.ts`; projekt JSON verzia 2 s migráciou z verzie 1.
+- [ ] **Verzia softvéru TNC** – nastavenie **bez predvolenej hodnoty**; kým nie je zadaná, **export `.H` je blokovaný** a hlásenie povie prečo. Podľa verzie sa rozhodne o parametri Q438 v cykle 24. (Verziu overí používateľ na stroji.)
+- [ ] **Nástroje** – vlastný zoznam (T, R, S, F) a import TOOL.T **len na čítanie; žiadny export TOOL.T**.
+- [ ] **Operácie** – polotovar, nulový bod, zoznam operácií, karta CNC v ribbone.
+- [ ] **Generátor Klartextu** – `.H`, ASCII, CRLF.
+- [ ] **Diery** – cykly 240, 200, 201, 207; polohy v spoločnom LBL.
+- [ ] **Kapsy s ostrovmi** – SL cykly 14, 20, 22, 23, 24; 21 len pre nástroj, ktorý nereže stredom.
+- [ ] **Vonkajší obrys** – `APPR/DEP LCT` + `RL/RR`, vrstvy cez `CALL LBL … REP`, prídavok cez `DR`.
+- [ ] **Kontroly pred exportom** – chýbajúci nástroj, posuv alebo bezpečná výška export zablokujú; zmena výkresu zneplatní dotknutú operáciu.
+
+Hotovo, keď: **ukážková doska 200 × 100** dá `.H` bez chýb v simulátore z `Programovanie-cnc/tnc640-klartext`, kontúry sedia na ±0,001 mm a **test programu na TNC 640 používateľa prejde**. Až potom skúšobný rez. Riziko: chyba v programe = kolízia.
+
+Overiť v manuáli alebo na stroji:
+- [ ] od ktorej verzie softvéru patrí Q438 do cyklu 24 (podľa programu BOGIE_PODEST23 od 34059x-17),
+- [ ] zápis polomeru `R5` alebo `R+5` v APPR/DEP,
+- [ ] správanie pri kladnej hĺbke Q201,
+- [ ] tolerancia koncového bodu oblúka pri zaokrúhlení a znamienko R v `CR` nad 180°.
+
+**Pozor na vzor:** `tests/golden/Deska_zebra.H` v repozitári `Programovanie-cnc` je **prepis z PDF, nie originál zo stroja** (overené 2026-12-22 v `tests/golden/README.md`; medzery sú doplnené podľa zvyklosti). **Nie je záväzný vzor** zápisu. Formát sa overí na originálnom `.H` zo stroja, keď ho používateľ dodá.
+
+### F4 – CAM, druhá vlna · M–L (po teste F3 na stroji)
+- [ ] Rozpoznanie tvarov pre cykly 251, 252, 253.
+- [ ] Otvorená kontúra – cykly 25 + 270.
+- [ ] Čelo 233, hlboké vŕtanie 205.
+- [ ] Viac kusov cez posun nulového bodu.
+- [ ] Náhľad dráhy v 2D.
+
+Hotovo, keď: druhý, zložitejší dielec z praxe prejde testom programu na stroji.
+
+### F5 – 3D (neskôr) · L (po F2)
+- [ ] Extrúzia a STL – len návrh, nerobiť (PLAN.md, kap. 9.1).

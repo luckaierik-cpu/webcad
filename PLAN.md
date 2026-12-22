@@ -12,11 +12,13 @@ Stav: **schválené 2026-12-20**. Implementácia prebieha po milníkoch.
 | M2 – úpravy | výber (klik, okno, prekríženie), ZMAZAT, POSUN, KOPIA, OTOC, ZRKADLI, ODSAD, ORIEZNI, PREDLZ, ZAOBLI, vrstvy (farba, viditeľnosť, zámok) | build + testy zelené |
 | M3 – kóty a súbory | kóty lineárna/zarovnaná/polomer/priemer, JSON uložiť/otvoriť, autosave do localStorage, DXF R12 export/import | scenár z „Hotovo znamená“ prejde |
 
-Mimo rozsahu (len návrh, kap. 9): 3D extrúzia (replicad), STL/STEP, CAM/G-kód.
+**V rozsahu od 2026-12-22:** príprava dielov pre CNC frézku Heidenhain TNC 640 (2,5D) – spevnenie importu DXF, výber kontúr a CAM s výstupom Klartext. Fázy F1a–F4 a akceptačné kritériá sú v `docs/BACKLOG.md`, rozhodnutia v kap. 9.2.
+
+Mimo rozsahu: 3D extrúzia (replicad), STL/STEP (len návrh, kap. 9.1), ISO G-kód a iné riadiace systémy.
 
 Výslovne **nepridávam** (nebolo požadované): prichytenie na mriežku (SNAP/F9), typy čiar, hrúbky čiar, bloky, šrafy, tlač. Ak ich chceš, povedz.
 
-**Text ako samostatná entita sa pridáva** (rozhodnutie používateľa 2026-12-21; úloha TEXT v `docs/BACKLOG.md`).
+**Text ako samostatná entita je povolený a patrí do rozsahu** (rozhodnutie používateľa 2026-12-21, potvrdené 2026-12-22; úloha TEXT v `docs/BACKLOG.md`).
 
 ---
 
@@ -79,7 +81,9 @@ Verzie overím pri inštalácii (TypeScript 7 / Vite 8 sú nové – ak `vite-pl
 ```
 
 Pravidlo závislostí (vynútené testom, ktorý kontroluje importy):
-`geometry` → nič; `model` → `geometry`; `commands` → `model`, `geometry`; `tools`/`snap` → `commands`, `model`, `geometry`; `render`, `input`, `ui` → čokoľvek nad nimi. **`geometry` ani `model` nesmú importovať DOM, Canvas, React.**
+`geometry` → nič; `model` → `geometry`; `commands` → `model`, `geometry`; `tools`/`snap` → `commands`, `model`, `geometry`; `cam` (od F3) → `model`, `geometry`; `tools` a `io` smú navyše používať `cam`; `render`, `input`, `ui` → čokoľvek nad nimi. **`geometry`, `model` ani `cam` nesmú importovať DOM, Canvas, React.**
+
+CAM (od F3): dáta (polotovar, nástroje, operácie) sú v `model/cam.ts` a menia sa len cez `DocCommand`; výpočty a kontroly sú čisté funkcie v `src/cam`; zápis `.H` a čítanie TOOL.T sú v `src/io/klartext`. Test architektúry sa rozšíri pri vzniku vrstvy.
 
 ### 3.1 Geometrický model (`src/geometry`, `src/model`)
 
@@ -206,11 +210,11 @@ Na dotyku neexistuje „hover“, takže nie je čo prichytiť pred kliknutím. 
 
 ### 3.10 Súbory (M3)
 
-- **Projekt JSON**: `{ format: "webcad", version: 1, units: "mm", layers, entities, view }`, s migráciami podľa `version`. Validácia pri otvorení.
+- **Projekt JSON**: `{ format: "webcad", version: 1, units: "mm", layers, entities, view }`, s migráciami podľa `version`. Validácia pri otvorení. **Od F3 verzia 2** (pribudnú CAM dáta) s migráciou z verzie 1; staré projekty sa musia dať otvoriť.
 - **Autosave**: localStorage, debounce ~1 s po každej zmene; pri štarte ponuka „Obnoviť neuložený výkres?“. Limit ~5 MB – pri prekročení upozornenie (nie tichá strata).
 - Uloženie/otvorenie: na Android Chrome nie je File System Access API → stiahnutie súboru (`<a download>`) a `<input type="file">`; na desktop Chrome sa použije `showSaveFilePicker`, ak je k dispozícii.
 - **DXF export R12 (AC1009)**: sekcie HEADER (`$ACADVER AC1009`, `$EXTMIN/MAX`), TABLES (LTYPE CONTINUOUS, LAYER s ACI a znamienkom pre vypnutú vrstvu, STYLE STANDARD), BLOCKS, ENTITIES. Mapovanie: LINE, CIRCLE, ARC, polyline → `POLYLINE/VERTEX/SEQEND` s bulge (R12 nemá LWPOLYLINE), kóta → `DIMENSION` + anonymný blok `*Dn` s vykreslenou geometriou (tak to R12 vyžaduje; čítačky, ktoré DIMENSION nepodporujú, aspoň zobrazia blok).
-- **DXF import**: čítanie R12 aj novších ASCII DXF (LINE, CIRCLE, ARC, LWPOLYLINE, POLYLINE 2D, DIMENSION podporovaných typov, tabuľka LAYER). Nepodporované entity sa preskočia a používateľ dostane súhrn („Preskočené: 3× TEXT, 1× HATCH“).
+- **DXF import**: čítanie R12 aj novších ASCII DXF (LINE, CIRCLE, ARC, LWPOLYLINE, POLYLINE 2D, DIMENSION podporovaných typov, tabuľka LAYER). Nepodporované entity sa preskočia a používateľ dostane súhrn („Preskočené: 3× TEXT, 1× HATCH“). **Rozšírenie:** prepočet jednotiek na mm a úplné hlásenie preskočených entít (F1a); INSERT, SPLINE, ELLIPSE, TEXT/MTEXT a duplicity (F1b, čaká na reálne DXF).
 - Overenie: v prostredí automaticky (1) round-trip testy export→import, (2) validácia `ezdxf` (Python, audit), (3) ak sa dá nainštalovať, otvorenie v **LibreCAD** cez príkazový riadok (`librecad dxf2png`) a kontrola vyrenderovaného obrázka. **Finálne overenie v „inom CAD programe“ na tvojej strane** – v kontajneri nemám AutoCAD.
 
 ### 3.11 PWA
@@ -238,6 +242,7 @@ Na dotyku neexistuje „hover“, takže nie je čo prichytiť pred kliknutím. 
 │  │  ├─ bulge.ts, offset.ts, trim.ts, extend.ts, fillet.ts
 │  │  └─ dimension.ts            odvodená geometria kót (M3)
 │  ├─ model/                     entity, Layer, Document, id generátor
+│  ├─ cam/                       (od F3) čistá CAM logika: operácie, kontroly
 │  ├─ commands/                  DocCommand, UndoStack, Add/Remove/Replace/Layer
 │  ├─ tools/                     interaktívne príkazy (line.ts, pline.ts, …) + registry.ts (aliasy)
 │  ├─ snap/                      osnap engine, ortho
@@ -245,7 +250,8 @@ Na dotyku neexistuje „hover“, takže nie je čo prichytiť pred kliknutím. 
 │  ├─ render/                    camera.ts, grid.ts, canvasRenderer.ts, overlays.ts, aci.ts
 │  ├─ io/
 │  │  ├─ project.ts, autosave.ts
-│  │  └─ dxf/ writer.ts, reader.ts, tokens.ts
+│  │  ├─ dxf/ writer.ts, reader.ts, tokens.ts
+│  │  └─ klartext/               (od F3) zápis .H, čítanie TOOL.T
 │  ├─ ui/                        React: CommandLine, Toolbar, StatusBar, LayersPanel, Keypad
 │  ├─ i18n/sk.ts                 VŠETKY texty UI na jednom mieste
 │  └─ architecture.test.ts       kontrola pravidiel importov
@@ -263,6 +269,7 @@ Na dotyku neexistuje „hover“, takže nie je čo prichytiť pred kliknutím. 
   - M2: výber oknom/prekrížením (myš aj ťahanie perom), ZMAZAT, POSUN, ORIEZNI, ZAOBLI R5 polyline, panel vrstiev.
   - M3: kóta, export DXF (zachytenie stiahnutia + kontrola obsahu), uloženie/otvorenie JSON, obnova z autosave.
   - Pinch: Playwright nemá API na viac prstov → syntetické `PointerEvent`y / CDP `Input.dispatchTouchEvent`. Je to emulácia, nie reálne zariadenie.
+- **CAM (od F3):** generovaný `.H` skontroluje simulátor z `Programovanie-cnc/tnc640-klartext` (kópia v testoch s uvedeným commitom, nie závislosť aplikácie); kontúry sa porovnajú s výkresom na ±0,001 mm. Prvý test na stroji: ukážková doska 200 × 100.
 - `npm test` = Vitest + E2E rozloženie ribbonu (projekt `layout`) + E2E „ukážkový dielec“ (Playwright projekt `sample`, ~25 s; beží po každej zmene aj v CI). `npm run test:unit` = len Vitest; `npm run test:e2e` = všetky Playwright projekty (po každom milníku).
 - **Ukážkový dielec** (`e2e/sample-part.spec.ts`, rozhodnutie používateľa 2026-12-20): na emulovanom telefóne 412 × 915 nakreslí výhradne cez UI (pero = body a uchopenie ťuknutím, prsty = zoom/posun, vlastná klávesnica = súradnice) dosku 200 × 100 s rohmi R10, otvory 4× Ø12 a Ø40, drážku 60 × 10 s osou 15 mm pod hornou hranou (ZAOBLI rovnobežných úsečiek) a 6 kót vo vrstvách OBRYS/OTVORY/KOTY. Overí model (±0,001 mm), uloží projekt, exportuje DXF, znova ho importuje a porovná, DXF nezávisle overí `scripts/check-sample-part.py` (Python ezdxf, vlastné očakávané hodnoty) a otvorí ukážku z menu. Výkres je zabalený v aplikácii ako „Otvoriť ukážku“ (menu ⋯, funguje offline); `UPDATE_SAMPLE=1 npm test` ho pregeneruje spolu so snímkami v `docs/test-screens/`. CI navyše inštaluje Chromium pre Playwright a Python balík ezdxf (len vývojové nástroje, nie závislosť aplikácie).
 
@@ -283,6 +290,10 @@ Na dotyku neexistuje „hover“, takže nie je čo prichytiť pred kliknutím. 
 | 9 | Neviem otvoriť DXF v AutoCADe v kontajneri | stredný | ezdxf + LibreCAD automaticky, finálne overenie ty |
 | 10 | Nové hlavné verzie (TS 7, Vite 8) – nekompatibilné pluginy | nízky | pri inštalácii overím, prípadne o verziu nižšie |
 | 11 | Kontajner je dočasný – necommitnutá/nepushnutá práca sa stratí | vysoký | push na GitHub po každom milníku (viď otázka 1) |
+| 12 | Chyba v generovanom `.H` = kolízia na stroji | vysoký | kontroly blokujúce export, simulátor v testoch, test programu na TNC 640 pred prvým rezom |
+| 13 | Neznáma verzia softvéru TNC (Q438 v cykle 24) | vysoký | povinné nastavenie bez predvolenej hodnoty; bez neho je export blokovaný |
+| 14 | Výkres sa zmení po vytvorení operácie | vysoký | dotknutá operácia sa označí za neplatnú a blokuje export |
+| 15 | Chýba originálny `.H` zo stroja (Deska_zebra.H je prepis z PDF) | stredný | nebrať ako záväzný vzor; formát overiť na origináli od používateľa |
 
 ---
 
@@ -307,7 +318,7 @@ Odhad rozsahu: M1 najväčší (infraštruktúra), M2 geometricky najnáročnej�
    - **Tlak pera sa ignoruje**; `pressure > 0` = „dotyk“.
    - Režim pasívne pero/prst (posunutý kríž nad prstom, kap. 3.7) zostáva len ako **záloha v nastaveniach**.
    - Rozloženie primárne **na výšku pre šírku ~412 CSS px**, na šírku sekundárne.
-6. **CAM:** cieľový riadiaci systém je **Heidenhain TNC 640 Klartext**; CAM fáza nadviaže na repozitár `luckaierik-cpu/tnc640-klartext`.
+6. **CAM:** cieľový riadiaci systém je **Heidenhain TNC 640 Klartext**; CAM fáza nadviaže na aplikáciu v repozitári `luckaierik-cpu/Programovanie-cnc`, priečinok `tnc640-klartext/` (pôvodný repozitár `tnc640-klartext` je len presmerovanie).
 
 ---
 
@@ -390,24 +401,28 @@ Správanie, ktoré PLAN.md neurčoval presne; zvolené podľa AutoCAD-u, prípad
 
 ---
 
-## 9. Neskôr – návrh (teraz sa NEIMPLEMENTUJE)
+## 9. 3D (neskôr, NEIMPLEMENTUJE sa) a CAM
 
-### 9.1 3D: extrúzia cez replicad (OpenCascade)
+### 9.1 3D: extrúzia cez replicad (OpenCascade) – len návrh
 
-- **Rozpoznanie kontúr:** uzavreté polyline a kružnice priamo; z voľných úsečiek/oblúkov skladanie slučiek podľa zhody koncových bodov (tolerancia `EPS_POINT`); vnorenie kontúr (otvory) podľa obsahovania.
+- **Rozpoznanie kontúr:** hotové z fázy F2 (`docs/BACKLOG.md`), spoločné s CAM.
 - **Prevod:** polyline s bulge → replicad `draw()` s `lineTo` a oblúkmi cez tri body (stred oblúka segmentu sa dá vypočítať z bulge) → `sketchOnPlane('XY')` → `extrude(h)`, otvory cez `cut`.
 - **Beh vo Web Workeri** (OpenCascade WASM má desiatky MB; nesmie blokovať UI), **lazy-load** až pri prvom použití 3D, nie v počiatočnom precache PWA (alebo voliteľné „stiahnuť 3D modul pre offline“).
 - **Zobrazenie:** samostatný Three.js pohľad (perspektíva/orto, orbit), mesh z replicadu.
 - **Export:** STL (`blobSTL`), STEP (`blobSTEP`) z replicadu.
 - Riziká: pamäť a čas inicializácie WASM na slabších Androidoch; veľkosť stiahnutia.
 
-### 9.2 CAM: G-kód pre 2D obrysy
+### 9.2 CAM 2,5D pre Heidenhain TNC 640 (schválené 2026-12-22, implementácia vo fáze F3)
 
-- Vstup: uzavreté/otvorené kontúry z rovnakého rozpoznania ako 3D.
-- Parametre operácie: priemer nástroja, strana (vonkajší/vnútorný/na čiare), hĺbka, krok do hĺbky, posuvy, otáčky, nájazd/výjazd (tangenciálny oblúk), mostíky (voliteľne).
-- Dráha: buď offset kontúry o polomer nástroja (využije `geometry/offset`), alebo programovanie po obryse s korekciou v riadiacom systéme (G41/G42) – rozhodne zvolený riadiaci systém.
-- Oblúky ako G2/G3 (I/J alebo R), úsečky G1; simulácia dráhy v 2D pohľade.
-- **Rozhodnutie: cieľový riadiaci systém je Heidenhain TNC 640, výstup v dialógu Klartext** (`.H` program: `BEGIN PGM … MM`, `BLK FORM`, `TOOL CALL`, `L X.. Y.. RL/RR/R0 F..`, `CC X.. Y..` + `C X.. Y.. DR+/DR-`, prípadne `CT`/`RND` pre zaoblenia, `END PGM`). Nie ISO G-kód.
-- **Nadviazanie na repozitár `luckaierik-cpu/tnc640-klartext`:** pred začatím CAM fázy ho preštudujem a prevezmem/zladím s ním syntax, konvencie (číslovanie blokov, formát čísiel, cykly) a prípadné existujúce generátory alebo validátory, namiesto písania od nuly.
-- Korekcia polomeru nástroja: preferovane v riadiacom systéme (`RL`/`RR`), dráha po obryse; alternatíva offset v aplikácii (`R0`). Upresní sa v CAM fáze.
-- Postprocesor bude za rozhraním (`Postprocessor`), aby bolo neskôr možné pridať aj iný systém – ale implementuje sa len Klartext TNC 640.
+Úlohy, poradie a akceptačné kritériá sú v `docs/BACKLOG.md`. Rozhodnutia:
+
+- **Výstup:** len dialóg Klartext (`.H`, ASCII, CRLF), nie ISO G-kód. Iný riadiaci systém sa neplánuje, preto sa rozhranie postprocesora nerobí.
+- **Vstup:** kontúry a diery z fázy F2.
+- **Korekcia polomeru v riadiacom systéme** (`RL`/`RR`): program obsahuje čistý obrys. Dôvod: opotrebenie alebo iný priemer sa opraví v tabuľke nástrojov bez nového exportu.
+- **Vonkajší obrys:** `APPR/DEP LCT` + `RL/RR` v podprograme LBL, vrstvy cez `CALL LBL … REP`, prídavok cez `DR`.
+- **Kapsy s ostrovmi:** SL cykly 14, 20, 22, 23, 24 (21 len pre nástroj, ktorý nereže stredom). **Diery:** 240, 200, 201, 207. OCM (271–274) nie – vyžaduje option 167.
+- **Verzia softvéru TNC** je povinné nastavenie bez predvolenej hodnoty. Kým nie je zadaná, export `.H` je blokovaný. Rozhoduje o parametri Q438 v cykle 24.
+- **Nástroje:** vlastný zoznam (T, R, S, F) a import TOOL.T len na čítanie. TOOL.T sa nikdy nezapisuje – prepísanie tabuľky na stroji môže spôsobiť kolíziu.
+- **Obmedzenia SL** (manuál cyklov 34059x-18, 10/2023): cyklus 14 max. 12 podprogramov, SL cyklus max. 16 384 prvkov kontúry; v podprograme uzavretá kontúra bez nájazdu, osi Z, posuvu a M funkcií, prvý blok s X aj Y; kapsu alebo ostrov určuje smer + `RL`/`RR`. Cyklus 24: Q14 + polomer dokončovacej frézy < Q3 + polomer hrubovacej. Cyklus 22 s Q19 potrebuje ANGLE v tabuľke nástrojov. Po SL cykle vždy absolútna poloha X aj Y.
+- **Čo prevziať z `Programovanie-cnc/tnc640-klartext`:** `src/cycles.js` – poradie, názvy a predvolené hodnoty Q parametrov (typovaná tabuľka len pre generované cykly); `src/engine.js` – simulátor ako nezávislá kontrola v testoch, nie súčasť aplikácie; `parseToolTable` ako predloha importu TOOL.T.
+- **Vzorový program:** `tests/golden/Deska_zebra.H` je prepis z PDF, nie originál zo stroja – neberie sa ako záväzný vzor.
