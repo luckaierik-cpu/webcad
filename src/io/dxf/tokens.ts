@@ -1,3 +1,5 @@
+import { expandTextCodes } from '../../util/text';
+
 /** DXF group code / value pair. */
 export interface DxfPair {
   readonly code: number;
@@ -70,7 +72,22 @@ export function dxfText(s: string): string {
     .replace(/[^\x20-\x7e]/g, '?');
 }
 
-/** Inverse of dxfText for the control codes R12 defines (%%c, %%d, %%p, %%%). */
+/**
+ * Text content as ASCII without losing characters: Ø ° ± as control codes, the rest as \U+XXXX, which
+ * AutoCAD reads in R12 files too. Literal sequences that would be read as codes are escaped.
+ */
+export function dxfUnicodeText(s: string): string {
+  return s
+    .replace(/%/g, (_, i: number) => (/[%Ø°±]/.test((s[i - 1] ?? '') + (s[i + 1] ?? '')) ? '%%%' : '%'))
+    .replace(/\\(?=U\+)/g, '\\U+005C')
+    .replace(/\^/g, '^ ')
+    .replace(/Ø/g, '%%c')
+    .replace(/°/g, '%%d')
+    .replace(/±/g, '%%p')
+    .replace(/[^\x20-\x7e]/g, (c) => `\\U+${c.charCodeAt(0).toString(16).toUpperCase().padStart(4, '0')}`);
+}
+
+/** Text content from DXF: control codes, \U+XXXX, ^ followed by a space (= ^) or by a letter (control character). */
 export function fromDxfText(s: string): string {
-  return s.replace(/%%c/gi, 'Ø').replace(/%%d/gi, '°').replace(/%%p/gi, '±').replace(/%%%/g, '%');
+  return expandTextCodes(s.replace(/\^(.)/g, (_, c: string) => (c === ' ' ? '^' : ' ')));
 }

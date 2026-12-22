@@ -13,6 +13,7 @@ export function CommandPanel({ inputRef }: { inputRef: RefObject<HTMLInputElemen
   const text = useStore(c.store, (s) => s.commandText);
   const keypad = useStore(c.store, (s) => s.keypadVisible);
   const systemKeyboard = useStore(c.store, (s) => s.systemKeyboard);
+  const typingText = useStore(c.store, (s) => s.typingText);
   const selecting = useStore(c.store, (s) => s.selecting);
   const selectionCount = useStore(c.store, (s) => s.selectionCount);
   const activeTool = useStore(c.store, (s) => s.activeToolId);
@@ -44,11 +45,11 @@ export function CommandPanel({ inputRef }: { inputRef: RefObject<HTMLInputElemen
           className="cmd-input"
           value={text}
           autoComplete="off"
-          autoCapitalize="characters"
+          autoCapitalize={typingText ? 'sentences' : 'characters'}
           spellCheck={false}
-          inputMode={keypad && !systemKeyboard ? 'none' : 'text'}
+          inputMode={keypad && !systemKeyboard && !typingText ? 'none' : 'text'}
           enterKeyHint="enter"
-          placeholder={sk.ui.commandPlaceholder}
+          placeholder={typingText ? sk.ui.textPlaceholder : sk.ui.commandPlaceholder}
           onChange={(e) => c.setCommandText(e.target.value)}
         />
         <ContextMenu />

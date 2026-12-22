@@ -3,6 +3,7 @@ import { arcEndPoint, arcStartPoint, pointOnCircle } from './arc';
 import { isOnPrimitiveBounds } from './intersect';
 import { primitivesOf } from './primitives';
 import type { AnyShape, Primitive } from './shapes';
+import { isInsideText } from './text';
 import { EPS_LEN, EPS_POINT } from './tolerance';
 import { add, distance, dot, scale, sub, type Vec2 } from './vec';
 
@@ -38,8 +39,9 @@ export function closestPointOnPrimitive(p: Vec2, prim: Primitive): Vec2 {
   }
 }
 
-/** Nearest point on a shape and its distance. */
+/** Nearest point on a shape and its distance. A text is a filled box. */
 export function closestPointOnShape(p: Vec2, shape: AnyShape): { point: Vec2; distance: number } | null {
+  if (shape.kind === 'text' && isInsideText(shape, p)) return { point: p, distance: 0 };
   let best: { point: Vec2; distance: number } | null = null;
   for (const prim of primitivesOf(shape)) {
     const q = closestPointOnPrimitive(p, prim);

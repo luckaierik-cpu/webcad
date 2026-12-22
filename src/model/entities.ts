@@ -1,4 +1,4 @@
-import type { AnyShape, ArcShape, CircleShape, DimensionShape, LineShape, PolylineShape } from '../geometry/shapes';
+import type { AnyShape, ArcShape, CircleShape, DimensionShape, LineShape, PolylineShape, TextShape } from '../geometry/shapes';
 
 export type EntityId = string;
 export type LayerId = string;
@@ -13,11 +13,12 @@ export type CircleEntity = CircleShape & EntityMeta;
 export type ArcEntity = ArcShape & EntityMeta;
 export type PolylineEntity = PolylineShape & EntityMeta;
 export type DimensionEntity = DimensionShape & EntityMeta;
+export type TextEntity = TextShape & EntityMeta;
 
 /** Curve entities (everything except annotations). */
 export type CurveEntity = LineEntity | CircleEntity | ArcEntity | PolylineEntity;
 /** Immutable drawing entity: a geometric shape plus identity and layer. */
-export type Entity = CurveEntity | DimensionEntity;
+export type Entity = CurveEntity | DimensionEntity | TextEntity;
 export type EntityKind = Entity['kind'];
 
 /** Attaches identity and layer to a shape. */

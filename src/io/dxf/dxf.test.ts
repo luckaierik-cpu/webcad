@@ -1,13 +1,14 @@
 import { writeFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { dimensionGeometry, dimensionText } from '../../geometry/dimension';
-import { arcShape, circleShape, dimensionShape, lineShape, polylineShape } from '../../geometry/shapes';
+import { arcShape, circleShape, dimensionShape, lineShape, polylineShape, textShape } from '../../geometry/shapes';
+import { textLength } from '../../geometry/text';
 import { vec } from '../../geometry/vec';
 import type { DocumentSnapshot } from '../../model/document';
 import { makeEntity, type Entity } from '../../model/entities';
 import { defaultLayer } from '../../model/layer';
 import { readDxf, type DxfIds } from './reader';
-import { dxfText, formatNumber, fromDxfText, tokenize } from './tokens';
+import { dxfText, dxfUnicodeText, formatNumber, fromDxfText, tokenize } from './tokens';
 import { dxfLayerNames, writeDxf } from './writer';
 
 function idSource(): DxfIds {
@@ -45,6 +46,7 @@ const doc: DocumentSnapshot = {
     makeEntity(dimensionShape('aligned', vec(0, 0), vec(30, 40), vec(-8, 6)), 'h', 'l2'),
     makeEntity(dimensionShape('radius', vec(50, 25), vec(60, 25), vec(70, 25)), 'i', 'l2'),
     makeEntity(dimensionShape('diameter', vec(40, 25), vec(60, 25), vec(52.5, 25)), 'j', 'l2'),
+    makeEntity(textShape(vec(5, 60), 3.5, Math.PI / 6, 'Čap Ø12 ±0,1 – ľščťžýáíéúäôňďĺŕ'), 'k', 'l2'),
   ],
 };
 
@@ -86,6 +88,18 @@ describe('DXF tokens', () => {
   });
 });
 
+describe('DXF text content', () => {
+  const cases = ['Čap Ø12', '45° ±0,1', '100 %', '%%c', '%Ø', '100%%', 'a\\b', '\\U+0041', 'x^2 ^ y', '😀', 'Ľ „x“'];
+  it.each(cases)('%s survives the round trip as ASCII', (v) => {
+    const coded = dxfUnicodeText(v);
+    expect(coded).toMatch(/^[\x20-\x7e]*$/);
+    expect(fromDxfText(coded)).toBe(v);
+  });
+  it('writes letters with diacritics as \\U+XXXX', () => {
+    expect(dxfUnicodeText('Čaj Ø5')).toBe('\\U+010Caj %%c5');
+  });
+});
+
 describe('DXF writer (R12)', () => {
   const dxf = writeDxf(doc);
 
@@ -93,7 +107,8 @@ describe('DXF writer (R12)', () => {
     expect(/^[\x09\x0a\x0d\x20-\x7e]*$/.test(dxf)).toBe(true);
     expect(dxf).toContain('$ACADVER\r\n  1\r\nAC1009');
     expect(dxf).not.toContain('LWPOLYLINE');
-    expect(dxf).not.toMatch(/\d[eE][+-]?\d/);
+    // No exponents in numbers (the hex digits of \U+XXXX codes are not numbers).
+    expect(dxf.replace(/\\U\+[0-9A-F]{4}/g, '')).not.toMatch(/\d[eE][+-]?\d/);
     expect(dxf.trimEnd().endsWith('EOF')).toBe(true);
   });
 
@@ -130,6 +145,13 @@ describe('DXF writer (R12)', () => {
   it('uses a decimal comma in dimension text', () => {
     const d = { ...doc, entities: [makeEntity(dimensionShape('aligned', vec(0, 0), vec(12.5, 0), vec(0, 5)), 'x', '0')] };
     expect(recordsOf(writeDxf(d), 'DIMENSION')[0]).toContain('1=12,5');
+  });
+
+  it('writes TEXT with a TrueType style, so that AutoCAD shows letters with diacritics', () => {
+    const rec = recordsOf(dxf, 'TEXT').find((t) => t.includes('8=KOTY_A_TEXTY'))!;
+    expect(rec).toEqual(expect.arrayContaining(['10=5.0', '20=60.0', '40=3.5', '50=30.0', '7=WEBCAD']));
+    expect(rec.find((p) => p.startsWith('1='))).toMatch(/^1=\\U\+010Cap %%c12 %%p0,1/);
+    expect(recordsOf(dxf, 'STYLE').find((r) => r.includes('2=WEBCAD'))).toContain('3=arial.ttf');
   });
 
   it('writes an empty drawing', () => {
@@ -203,7 +225,7 @@ describe('DXF round trip (export → import)', () => {
     ]);
     const byLayer = new Map(snapshot.layers.map((l) => [l.id, l.name]));
     expect(snapshot.entities.map((e) => byLayer.get(e.layerId))).toEqual([
-      '0', 'OBRYS', 'OBRYS', 'OBRYS', 'OBRYS', 'KOTY_A_TEXTY', 'KOTY_A_TEXTY', 'KOTY_A_TEXTY', 'KOTY_A_TEXTY', 'KOTY_A_TEXTY',
+      '0', 'OBRYS', 'OBRYS', 'OBRYS', 'OBRYS', 'KOTY_A_TEXTY', 'KOTY_A_TEXTY', 'KOTY_A_TEXTY', 'KOTY_A_TEXTY', 'KOTY_A_TEXTY', 'KOTY_A_TEXTY',
     ]);
     const texts = snapshot.entities.filter((e) => e.kind === 'dimension').map((e) => (e.kind === 'dimension' ? dimensionText(e) : ''));
     expect(texts).toEqual(['100', '50', '50', 'R10', 'Ø20']);
@@ -242,6 +264,43 @@ describe('DXF reader (newer files and edge cases)', () => {
     expect(pl).toMatchObject({ kind: 'polyline', closed: true });
     if (pl.kind !== 'polyline') return;
     expect(pl.vertices.map((v) => v.bulge)).toEqual([1, 0, 0]);
+  });
+
+  it('reads TEXT: insertion point, height, rotation, codes; justification converted to bottom-left', () => {
+    const text = (...extra: string[]) => ['0', 'TEXT', '8', '0', '10', '1', '20', '2', '40', '5', '1', 'Diel', ...extra];
+    const body = [
+      ...text('50', '90'),
+      ...text('72', '2', '11', '100', '21', '50'), // right, baseline
+      ...text('72', '1', '73', '2', '11', '100', '21', '50'), // center, middle
+      ...text('72', '4', '11', '100', '21', '50'), // middle
+      ...text('73', '3', '11', '100', '21', '50'), // left, top
+      ...text('72', '5', '11', '1', '21', '50'), // fit: direction from 10 to 11
+      ...text('230', '-1'), // seen from behind: mirrored, but readable
+      '0', 'TEXT', '8', '0', '10', '1', '20', '2', '40', '5', '1', '',
+      '0', 'TEXT', '8', '0', '10', '1', '20', '2', '40', '5', '1', '%%uP\\U+00E1s%%u %%c5',
+      '0', 'MTEXT', '8', '0', '10', '1', '20', '2', '40', '5', '1', 'x',
+    ].join('\n');
+    const r = readDxf(lwDxf(body), idSource());
+    if (!r.ok) throw new Error('read');
+    const w = textLength('Diel', 5);
+    const got = r.data.snapshot.entities.map((e) => {
+      if (e.kind !== 'text') throw new Error('kind');
+      return [e.value, e.pos.x, e.pos.y, e.angle] as const;
+    });
+    const want = [
+      ['Diel', 1, 2, Math.PI / 2],
+      ['Diel', 100 - w, 50, 0],
+      ['Diel', 100 - w / 2, 47.5, 0],
+      ['Diel', 100 - w / 2, 47.5, 0],
+      ['Diel', 100, 45, 0],
+      ['Diel', 1, 2, Math.PI / 2],
+      ['Diel', -1 - w, 2, 0],
+      ['Pás Ø5', 1, 2, 0],
+    ] as const;
+    expect(got.map((g) => g[0])).toEqual(want.map((g) => g[0]));
+    got.forEach((g, i) => [1, 2, 3].forEach((k) => expect(g[k] as number, `text ${i}, value ${k}`).toBeCloseTo(want[i]![k] as number, 9)));
+    expect(r.data.degenerate).toBe(1);
+    expect(r.data.skipped).toEqual({ MTEXT: 1 });
   });
 
   it('mirrors OCS entities with extrusion (0,0,-1)', () => {

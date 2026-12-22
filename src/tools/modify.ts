@@ -121,7 +121,7 @@ export const rotateTool: ToolDef = {
 };
 
 /** Asks for a length > 0 until one is given; null on Enter (when allowed) or an option. */
-async function positiveLength(
+export async function positiveLength(
   ctx: ToolContext,
   req: { prompt: string; base?: Vec2; preview?: (c: Vec2) => readonly AnyShape[] },
   onEnter: number | null,

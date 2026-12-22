@@ -5,10 +5,12 @@ import type { DimensionShape } from '../../geometry/shapes';
 import type { DocumentSnapshot } from '../../model/document';
 import type { Entity, LayerId } from '../../model/entities';
 import { DEFAULT_LAYER_ID, type Layer } from '../../model/layer';
-import { DxfBuilder, dxfText } from './tokens';
+import { DxfBuilder, dxfText, dxfUnicodeText } from './tokens';
 
 /** R12 layer names: at most 31 characters of A–Z, 0–9, _, $, -. */
 const LAYER_NAME_MAX = 31;
+/** Style of TEXT entities: the default txt font of AutoCAD has no letters with diacritics. */
+const TEXT_STYLE = 'WEBCAD';
 
 /**
  * Maps layer names to R12-safe names: diacritics removed, upper case, other characters → "_",
@@ -113,9 +115,11 @@ export function writeDxf(doc: DocumentSnapshot): string {
       b.pair(62, l.visible ? l.color : -l.color).pair(6, 'CONTINUOUS');
     }
   });
-  table(b, 'STYLE', 1, () => {
+  table(b, 'STYLE', 2, () => {
     b.pair(0, 'STYLE').pair(2, 'STANDARD').pair(70, 0).pair(40, 0).pair(41, 1).pair(50, 0).pair(71, 0);
     b.pair(42, DIM_STYLE.textHeight).pair(3, 'txt').pair(4, '');
+    b.pair(0, 'STYLE').pair(2, TEXT_STYLE).pair(70, 0).pair(40, 0).pair(41, 1).pair(50, 0).pair(71, 0);
+    b.pair(42, DIM_STYLE.textHeight).pair(3, 'arial.ttf').pair(4, '');
   });
   table(b, 'VIEW', 0, () => {});
   table(b, 'UCS', 0, () => {});
@@ -175,6 +179,10 @@ export function writeDxf(doc: DocumentSnapshot): string {
           b.pair(70, 0);
         }
         b.pair(0, 'SEQEND').pair(8, layer);
+        break;
+      case 'text':
+        b.pair(0, 'TEXT').pair(8, layer).point(10, e.pos).pair(40, e.height);
+        b.pair(1, dxfUnicodeText(e.value)).pair(50, radToDeg(e.angle)).pair(7, TEXT_STYLE);
         break;
       case 'dimension': {
         const g = dimensionGeometry(e);

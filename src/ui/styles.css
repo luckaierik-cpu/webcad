@@ -380,7 +380,7 @@ button { font: inherit; color: inherit; -webkit-tap-highlight-color: transparent
   .tool.fixed { flex: 0 0 44px; }
   .ribbon-tools { flex-direction: column; width: 48px; border-top: 0; border-left: 1px solid var(--border); }
   .ribbon-tools .tool { flex: 0 0 44px; min-width: 0; }
-  .ribbon-more { right: auto; left: 100%; top: 0; flex-direction: column; max-width: none; }
+  .ribbon-more { right: auto; left: 100%; top: 0; display: grid; max-width: none; }
   /* Everything incl. the keypad's Enter must fit ~360 px of height. */
   .history { height: 1.5em; }
   .options { height: 36px; padding-bottom: 2px; }

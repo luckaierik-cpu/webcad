@@ -8,7 +8,7 @@ import type { ReadonlyDocument } from '../model/document';
 import type { Entity, EntityId, LayerId } from '../model/entities';
 import { sk } from '../i18n/sk';
 import { parseCoordinate, parseNumber, resolveCoordinate } from '../input/parse';
-import { normalizeName } from '../util/text';
+import { cleanText, expandTextCodes, normalizeName } from '../util/text';
 import { lookupCommand, type InstantCommand } from '../tools/registry';
 import { optionShortcut } from '../tools/options';
 import {
@@ -28,6 +28,8 @@ import {
   type PromptOption,
   type SelectionRequest,
   type SelectionResult,
+  type TextRequest,
+  type TextResult,
   type ToolContext,
   type ToolDef,
   type ToolVars,
@@ -60,9 +62,13 @@ type Pending =
   | ({ kind: 'selection'; req: SelectionRequest } & Settle<SelectionResult>)
   | ({ kind: 'entity'; req: EntityRequest } & Settle<EntityResult>)
   | ({ kind: 'number'; req: NumberRequest } & Settle<NumberResult>)
+  | ({ kind: 'text'; req: TextRequest } & Settle<TextResult>)
   | ({ kind: 'choice'; req: ChoiceRequest } & Settle<ChoiceResult>);
 
 export type PendingKind = Pending['kind'];
+
+/** Typed text as stored: one line, AutoCAD codes (%%c…) replaced; empty when only spaces were typed. */
+const textContent = (typed: string): string => (typed.trim() ? cleanText(expandTextCodes(cleanText(typed))) : '');
 
 /** Formats a prompt AutoCAD-style: "Ďalší bod alebo [Zavrieť/Späť]:". */
 export function formatPrompt(text: string, options: readonly PromptOption[] = []): string {
@@ -120,6 +126,9 @@ export class ToolRunner implements ToolContext {
   }
   getNumber(req: NumberRequest): Promise<NumberResult> {
     return new Promise((resolve, reject) => this.setPending({ kind: 'number', req, resolve, reject }));
+  }
+  getText(req: TextRequest): Promise<TextResult> {
+    return new Promise((resolve, reject) => this.setPending({ kind: 'text', req, resolve, reject }));
   }
   getSelection(req: SelectionRequest): Promise<SelectionResult> {
     const pre = this.host.takePreselection();
@@ -197,8 +206,18 @@ export class ToolRunner implements ToolContext {
   }
   preview(cursor: Vec2): readonly AnyShape[] {
     const p = this.pending;
-    if (!p || !('preview' in p.req)) return [];
+    if (!p || p.kind === 'text' || !('preview' in p.req)) return [];
     return p.req.preview?.(cursor) ?? [];
+  }
+
+  /** The pending text prompt, if any. */
+  get textRequest(): TextRequest | null {
+    return this.pending?.kind === 'text' ? this.pending.req : null;
+  }
+  /** Drawing of a text while it is being typed. */
+  textPreview(typed: string): readonly AnyShape[] {
+    const value = textContent(typed);
+    return value ? (this.textRequest?.preview?.(value) ?? []) : [];
   }
 
   // ---- input ----
@@ -252,6 +271,8 @@ export class ToolRunner implements ToolContext {
       return this.settle(p, ids.length ? { type: 'selection', ids } : { type: 'enter' });
     }
     if (!text) return this.settleEnter(p);
+    // Everything typed is content, also numbers and option letters.
+    if (p.kind === 'text') return this.settle(p, { type: 'text', value: textContent(raw) });
     const opt = 'options' in p.req ? matchOption(text, p.req.options ?? []) : undefined;
     if (opt) return this.settleOption(p, opt.key);
     if (p.kind === 'entity' || p.kind === 'choice') return this.host.message(sk.messages.invalidInput);
@@ -322,11 +343,12 @@ export class ToolRunner implements ToolContext {
     this.settle(p, { type: 'entity', id, point });
   }
 
-  /** Option chosen by tapping its chip. */
-  submitOption(key: string): void {
+  /** Option chosen by tapping its chip; typed = unconfirmed content of the command line. */
+  submitOption(key: string, typed = ''): void {
     const p = this.pending;
     if (!p || !('options' in p.req) || !(p.req.options ?? []).some((o) => o.key === key)) return;
-    this.settleOption(p, key);
+    if (p.kind === 'text') this.settle(p, { type: 'option', key, value: textContent(typed) });
+    else this.settleOption(p, key);
   }
 
   cancel(): void {

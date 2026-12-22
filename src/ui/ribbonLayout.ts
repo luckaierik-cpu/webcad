@@ -5,6 +5,10 @@ export const RIBBON_PAD_PX = 4;
 /** Narrowest a tab may get (horizontal ribbon): "Kresliť" at 12 px plus padding. */
 export const TAB_MIN_PX = 52;
 
+/** Height of one button in the "more" popover, and the popover's padding and border (both sides together). */
+export const MORE_BUTTON_PX = 52;
+export const MORE_PAD_PX = 10;
+
 export interface RibbonPlan {
   /** Fixed buttons (undo, redo, layers, zoom) shown next to the tabs; the rest is in the ··· menu. */
   readonly fixedShown: number;
@@ -29,4 +33,10 @@ export function planRibbon(size: number, vertical: boolean, tabCount: number, fi
   // One slot is taken by the "more" button.
   const toolsShown = Math.max(0, capacity - 1);
   return { fixedShown, toolsShown, toolsHidden: toolCount - toolsShown };
+}
+
+/** Columns of the "more" popover beside the vertical ribbon, so that it is not taller than the ribbon. */
+export function moreColumns(size: number, count: number): number {
+  const rows = Math.max(1, Math.floor((size - MORE_PAD_PX) / MORE_BUTTON_PX));
+  return Math.max(1, Math.ceil(count / rows));
 }

@@ -136,6 +136,16 @@ function parseEntity(v: unknown, path: string): Entity {
       });
       return { kind: 'polyline', vertices, closed: bool(o, 'closed', path), id, layerId };
     }
+    case 'text':
+      return {
+        kind: 'text',
+        pos: point(o, 'pos', path),
+        height: positive(o, 'height', path),
+        angle: normalizeAngle(num(o, 'angle', path)),
+        value: str(o, 'value', path),
+        id,
+        layerId,
+      };
     case 'dimension': {
       const dimType = o.dimType;
       if (typeof dimType !== 'string' || !(DIM_TYPES as readonly string[]).includes(dimType)) {

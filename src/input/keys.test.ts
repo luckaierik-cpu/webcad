@@ -27,6 +27,12 @@ describe('mapKey', () => {
     expect(mapKey(k('Delete'), 'commandLine', true)).toEqual({ type: 'command', command: 'erase' });
     expect(mapKey(k('Delete'), 'commandLine', false)).toBeNull();
   });
+  it('space is a character while a text is being typed', () => {
+    expect(mapKey(k(' '), 'commandLine', false, true)).toBeNull();
+    expect(mapKey(k(' '), 'commandLine', true, true)).toBeNull();
+    expect(mapKey(k(' '), 'none', true, true)).toEqual({ type: 'typeChar', char: ' ' });
+    expect(mapKey(k('Enter'), 'commandLine', false, true)).toEqual({ type: 'command', command: 'enter' });
+  });
   it('other form fields are left alone', () => {
     expect(mapKey(k('Enter'), 'otherField')).toBeNull();
     expect(mapKey(k('F8'), 'otherField')).toBeNull();

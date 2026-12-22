@@ -17,6 +17,7 @@ import {
   scaleTool,
   trimTool,
 } from './modify';
+import { editTextTool, textTool } from './text';
 import { zoomTool } from './view';
 
 export const TOOLS: readonly ToolDef[] = [
@@ -25,6 +26,7 @@ export const TOOLS: readonly ToolDef[] = [
   rectTool,
   circleTool,
   arcTool,
+  textTool,
   zoomTool,
   eraseTool,
   moveTool,
@@ -39,6 +41,7 @@ export const TOOLS: readonly ToolDef[] = [
   arrayTool,
   explodeTool,
   joinTool,
+  editTextTool,
   dimLinearTool,
   dimAlignedTool,
   dimRadiusTool,

@@ -1,5 +1,6 @@
 import { angleOf, normalizeAngle } from './angle';
-import { arcShape, circleShape, dimensionShape, lineShape, polylineShape, type AnyShape, type Shape } from './shapes';
+import { arcShape, circleShape, dimensionShape, lineShape, polylineShape, textShape, type AnyShape, type Shape } from './shapes';
+import { mirrorText } from './text';
 import { EPS_POINT, EPS_REL } from './tolerance';
 import { add, distance, dot, rotateAround, scale, sub, vec, type Vec2 } from './vec';
 
@@ -10,6 +11,8 @@ export function translateShape(s: AnyShape, d: Vec2): AnyShape {
   switch (s.kind) {
     case 'dimension':
       return dimensionShape(s.dimType, add(s.p1, d), add(s.p2, d), add(s.loc, d), s.rotation);
+    case 'text':
+      return textShape(add(s.pos, d), s.height, s.angle, s.value);
     case 'line':
       return lineShape(add(s.p1, d), add(s.p2, d));
     case 'circle':
@@ -32,6 +35,8 @@ export function rotateShape(s: AnyShape, center: Vec2, angle: number): AnyShape 
   switch (s.kind) {
     case 'dimension':
       return dimensionShape(s.dimType, r(s.p1), r(s.p2), r(s.loc), normalizeAngle(s.rotation + angle));
+    case 'text':
+      return textShape(r(s.pos), s.height, normalizeAngle(s.angle + angle), s.value);
     case 'line':
       return lineShape(r(s.p1), r(s.p2));
     case 'circle':
@@ -59,7 +64,7 @@ export function reflectPoint(p: Vec2, a: Vec2, b: Vec2): Vec2 {
 
 /**
  * Mirrors a shape across the line a–b. Arcs stay CCW: a reflection reverses orientation, so the
- * mirrored start is the reflected end. Polyline bulges change sign. Dimensions keep readable text.
+ * mirrored start is the reflected end. Polyline bulges change sign. Dimensions and texts stay readable.
  * Null when a and b coincide.
  */
 export function mirrorShape(s: Shape, a: Vec2, b: Vec2): Shape | null;
@@ -72,6 +77,8 @@ export function mirrorShape(s: AnyShape, a: Vec2, b: Vec2): AnyShape | null {
     case 'dimension':
       // Text stays readable: it is derived from the mirrored definition points.
       return dimensionShape(s.dimType, m(s.p1), m(s.p2), m(s.loc), normalizeAngle(2 * phi - s.rotation));
+    case 'text':
+      return mirrorText(s, m);
     case 'line':
       return lineShape(m(s.p1), m(s.p2));
     case 'circle':
@@ -102,6 +109,8 @@ export function scaleShape(s: AnyShape, base: Vec2, factor: number): AnyShape | 
   switch (s.kind) {
     case 'dimension':
       return dimensionShape(s.dimType, f(s.p1), f(s.p2), f(s.loc), s.rotation);
+    case 'text':
+      return textShape(f(s.pos), s.height * factor, s.angle, s.value);
     case 'line':
       return lineShape(f(s.p1), f(s.p2));
     case 'circle':

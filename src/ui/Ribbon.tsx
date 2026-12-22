@@ -5,7 +5,7 @@ import { RIBBON_FIXED, RIBBON_TABS, type RibbonFixedId } from '../tools/ribbon';
 import { TOOLS } from '../tools/registry';
 import { useController } from './context';
 import { icons } from './icons';
-import { planRibbon } from './ribbonLayout';
+import { moreColumns, planRibbon } from './ribbonLayout';
 import { useStore } from './useStore';
 
 /** Landscape phone: the ribbon becomes a vertical bar on the left (same rule as the CSS grid). */
@@ -133,7 +133,12 @@ export function Ribbon() {
       {more && hidden.length > 0 && (
         <>
           <button className="backdrop" aria-label={sk.ui.close} onClick={() => setMore(false)} tabIndex={-1} />
-          <div className="ribbon-more" role="menu" aria-label={sk.ribbon.more}>
+          <div
+            className="ribbon-more"
+            role="menu"
+            aria-label={sk.ribbon.more}
+            style={vertical ? { gridTemplateColumns: `repeat(${moreColumns(size, hidden.length)}, auto)` } : undefined}
+          >
             {hidden.map(itemButton)}
           </div>
         </>

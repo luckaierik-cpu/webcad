@@ -1,17 +1,20 @@
-import { degToRad, normalizeAngle } from '../../geometry/angle';
-import { distance, vec, type Vec2 } from '../../geometry/vec';
+import { angleOf, degToRad, normalizeAngle } from '../../geometry/angle';
+import { textLength } from '../../geometry/text';
+import { mirrorShape } from '../../geometry/transform';
+import { add, distance, fromPolar, perp, scale, sub, vec, type Vec2 } from '../../geometry/vec';
+import { cleanText } from '../../util/text';
 import { EPS_POINT } from '../../geometry/tolerance';
-import type { AnyShape, PolyVertex } from '../../geometry/shapes';
+import { textShape, type AnyShape, type PolyVertex } from '../../geometry/shapes';
 import type { DocumentSnapshot } from '../../model/document';
 import { makeEntity, type Entity, type EntityId, type LayerId } from '../../model/entities';
 import { DEFAULT_LAYER_ID, defaultLayer, type Layer } from '../../model/layer';
-import { tokenize, type DxfPair } from './tokens';
+import { fromDxfText, tokenize, type DxfPair } from './tokens';
 
 export type DxfReadError = 'binary' | 'malformed' | 'noEntities';
 
 export interface DxfImport {
   readonly snapshot: DocumentSnapshot;
-  /** Skipped entities by DXF type, e.g. { TEXT: 3, HATCH: 1 }. */
+  /** Skipped entities by DXF type, e.g. { MTEXT: 3, HATCH: 1 }. */
   readonly skipped: Readonly<Record<string, number>>;
   /** $INSUNITS when the drawing declares units other than unitless (0) or millimetres (4). */
   readonly foreignUnits: number | null;
@@ -99,7 +102,7 @@ function headerVar(pairs: readonly DxfPair[], range: [number, number] | undefine
 }
 
 /**
- * Reads an ASCII DXF (R12 or newer): LINE, CIRCLE, ARC, LWPOLYLINE, 2D POLYLINE, DIMENSION
+ * Reads an ASCII DXF (R12 or newer): LINE, CIRCLE, ARC, LWPOLYLINE, 2D POLYLINE, TEXT, DIMENSION
  * (linear, aligned, radius, diameter) and the LAYER table. Everything else is counted as skipped.
  * The result replaces the drawing; entity colors and linetypes are not imported (layer colors are).
  */
@@ -237,6 +240,8 @@ function readEntity(r: Rec, vertices: readonly Rec[]): Shapeish | 'skip' | 'dege
         .map((v) => ({ x: num(v, 10), y: num(v, 20), bulge: num(v, 42, 0) }));
       return polyline(vs, (flags & 1) !== 0, ex);
     }
+    case 'TEXT':
+      return text(r);
     case 'DIMENSION':
       return dimension(r);
     default:
@@ -257,6 +262,36 @@ function polyline(raw: readonly PolyVertex[], closed: boolean, ex: 1 | -1): Shap
   if (closed && clean.length > 2 && distance(clean[0]!, clean[clean.length - 1]!) < EPS_POINT) clean.pop();
   if (clean.length < 2) return 'degenerate';
   return { kind: 'polyline', vertices: clean, closed: closed && clean.length > 2 };
+}
+
+/**
+ * TEXT with any justification, converted to the bottom-left point the drawing stores (the length of the
+ * text is ours, not that of the original font). Width factor, slant and font are not imported.
+ */
+function text(r: Rec): Shapeish | 'skip' | 'degenerate' {
+  const ex = extrusion(r);
+  const height = num(r, 40);
+  const pos = pt(r, 10);
+  if (ex === null || !Number.isFinite(height) || !finitePt(pos)) return 'skip';
+  const value = cleanText(fromDxfText(first(r, 1) ?? ''));
+  if (!value.trim() || !(height > EPS_POINT)) return 'degenerate';
+  const [h, v] = [int(r, 72), int(r, 73)];
+  const align = pt(r, 11);
+  let angle = normalizeAngle(degToRad(num(r, 50, 0)));
+  let origin = pos;
+  if (finitePt(align) && (h !== 0 || v !== 0)) {
+    // 3 = aligned, 5 = fit: the baseline runs from the first point to the second one.
+    if (h === 3 || h === 5) {
+      if (distance(pos, align) > EPS_POINT) angle = angleOf(sub(align, pos));
+    } else {
+      const u = fromPolar(1, angle);
+      const back = h === 2 ? 1 : h === 1 || h === 4 ? 0.5 : 0;
+      const down = h === 4 || v === 2 ? 0.5 : v === 3 ? 1 : 0;
+      origin = sub(align, add(scale(u, back * textLength(value, height)), scale(perp(u), down * height)));
+    }
+  }
+  const shape = textShape(origin, height, angle, value);
+  return ex === 1 ? shape : mirrorShape(shape, vec(0, 0), vec(0, 1))!;
 }
 
 function dimension(r: Rec): Shapeish | 'skip' | 'degenerate' {

@@ -2,6 +2,7 @@ import { bboxContains, bboxIntersects, bboxOfShape, type BBox } from './bbox';
 import { intersectPrimitives } from './intersect';
 import { primitivesOf } from './primitives';
 import { lineShape, type AnyShape, type LineShape } from './shapes';
+import { isInsideText } from './text';
 import { vec } from './vec';
 
 /** Normalized rectangle spanned by two arbitrary corners. */
@@ -27,6 +28,8 @@ export const shapeInsideRect = (s: AnyShape, r: BBox): boolean => bboxContains(r
 export function shapeCrossesRect(s: AnyShape, r: BBox): boolean {
   if (!bboxIntersects(bboxOfShape(s), r)) return false;
   if (shapeInsideRect(s, r)) return true;
+  // A text is a filled box: a rectangle inside it touches the text.
+  if (s.kind === 'text' && isInsideText(s, vec(r.minX, r.minY))) return true;
   const edges = rectEdges(r);
   for (const p of primitivesOf(s)) {
     for (const e of edges) if (intersectPrimitives(p, e).length > 0) return true;

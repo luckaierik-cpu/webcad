@@ -4,78 +4,13 @@ import { chainShapes } from '../geometry/chain';
 import { dimensionText } from '../geometry/dimension';
 import { isCurve } from '../geometry/shapes';
 import { vec } from '../geometry/vec';
-import { UndoStack } from '../commands/undoStack';
 import { AddLayer, SetCurrentLayer } from '../commands/layerCommands';
-import { CadDocument } from '../model/document';
-import type { Entity, EntityId } from '../model/entities';
-import type { InstantCommand } from '../tools/registry';
-import type { ToolVars } from '../tools/types';
+import type { Entity } from '../model/entities';
 import { readDxf } from '../io/dxf/reader';
 import { writeDxf } from '../io/dxf/writer';
 import { sk } from '../i18n/sk';
-import { formatPrompt, matchOption, ToolRunner } from './toolRunner';
-
-const tick = () => new Promise((r) => setTimeout(r, 0));
-
-function setup() {
-  const doc = new CadDocument();
-  const undoStack = new UndoStack(doc);
-  const messages: string[] = [];
-  const instants: InstantCommand[] = [];
-  const zooms: string[] = [];
-  const vars: ToolVars = { offsetDist: null, filletRadius: 0 };
-  /** Selection set: tests put ids here to simulate picks / pre-selection. */
-  const selection = { pre: [] as EntityId[], current: [] as EntityId[] };
-  let highlighted: readonly EntityId[] = [];
-  const runner = new ToolRunner({
-    doc,
-    undoStack,
-    view: { zoomExtents: () => zooms.push('extents'), zoomWindow: () => zooms.push('window') },
-    vars,
-    message: (t) => messages.push(t),
-    instant: (c) => instants.push(c),
-    changed: () => {},
-    takePreselection: () => {
-      const p = selection.pre;
-      selection.pre = [];
-      return p;
-    },
-    currentSelection: () => selection.current,
-    clearSelection: () => {
-      selection.current = [];
-    },
-    setHighlight: (ids) => {
-      highlighted = ids;
-    },
-  });
-  /** Submits each input and lets the tool advance. */
-  const type = async (...inputs: string[]) => {
-    for (const i of inputs) {
-      runner.submitText(i);
-      await tick();
-    }
-  };
-  const entities = () => [...doc.entities()] as Entity[];
-  /** Picks an entity at a point for a pending entity prompt. */
-  const pickEntity = async (id: EntityId, x: number, y: number) => {
-    runner.submitEntity(id, vec(x, y));
-    await tick();
-  };
-  return {
-    doc,
-    undoStack,
-    runner,
-    messages,
-    instants,
-    zooms,
-    type,
-    entities,
-    vars,
-    selection,
-    pickEntity,
-    highlighted: () => highlighted,
-  };
-}
+import { setup, tick } from './testutil';
+import { formatPrompt, matchOption } from './toolRunner';
 
 describe('formatPrompt / matchOption', () => {
   it('formats options AutoCAD-style', () => {

@@ -153,6 +153,8 @@ test.describe('behaviour (412×915)', () => {
       ['MIERKA', 'modify'],
       ['POLE', 'modify'],
       ['SPOJ', 'modify'],
+      ['UPRAVTEXT', 'modify'],
+      ['TEXT', 'draw'],
       ['KRUZNICA', 'draw'],
       ['ODSAD', 'modify'],
     ] as const) {
@@ -197,7 +199,8 @@ test.describe('behaviour (412×915)', () => {
     };
     expect(await shownAt(412, 915)).toBe(8);
     expect(await shownAt(360, 800)).toBe(7);
-    expect(await shownAt(600, 900)).toBe(13);
+    const all = RIBBON_TABS.find((t) => t.id === 'modify')!.items.length;
+    expect(await shownAt(44 * all + 10, 900)).toBe(all);
     // Rotating switches to the vertical bar and back.
     await page.setViewportSize({ width: 800, height: 360 });
     expect(((await page.locator('.ribbon').boundingBox())!).width).toBeLessThan(140);

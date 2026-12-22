@@ -31,6 +31,17 @@ export const icons: Record<string, ReactElement> = {
       <path d="M4 18A9 9 0 0 1 20 18" />
     </svg>
   ),
+  text: (
+    <svg viewBox="0 0 24 24" {...P}>
+      <path d="M5 8V5h14v3M12 5v14M9 19h6" />
+    </svg>
+  ),
+  editText: (
+    <svg viewBox="0 0 24 24" {...P}>
+      <path d="M3 7V4h11v3M8.5 4v13M6.5 17h4" />
+      <path d="M13 20l1-3.5 6-6 2.5 2.5-6 6z" />
+    </svg>
+  ),
   undo: (
     <svg viewBox="0 0 24 24" {...P}>
       <path d="M9 7 4 12l5 5" />

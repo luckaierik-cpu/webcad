@@ -47,6 +47,22 @@ export type NumberResult =
 
 export type ChoiceResult = { readonly type: 'option'; readonly key: string } | { readonly type: 'enter' };
 
+export type TextResult =
+  | { readonly type: 'text'; readonly value: string }
+  /** Option chosen while typing; value = what was typed so far. */
+  | { readonly type: 'option'; readonly key: string; readonly value: string }
+  /** Enter with empty content. */
+  | { readonly type: 'enter' };
+
+export interface TextRequest {
+  readonly prompt: string;
+  /** Content offered for editing. */
+  readonly initial?: string;
+  /** Reachable only by their buttons: everything typed is content. */
+  readonly options?: readonly PromptOption[];
+  readonly preview?: (value: string) => readonly AnyShape[];
+}
+
 export interface SelectionRequest {
   readonly prompt: string;
 }
@@ -81,7 +97,13 @@ export interface ChoiceRequest {
 export interface ToolVars {
   offsetDist: number | null;
   filletRadius: number;
+  /** Height (mm) and angle (radians) of the last text. */
+  textHeight: number;
+  textAngle: number;
 }
+
+/** Settings at start (AutoCAD metric template: text height 2.5). */
+export const defaultToolVars = (): ToolVars => ({ offsetDist: null, filletRadius: 0, textHeight: 2.5, textAngle: 0 });
 
 export interface PointRequest {
   readonly prompt: string;
@@ -115,6 +137,8 @@ export interface ToolContext {
   getAngle(req: AngleRequest): Promise<AngleResult>;
   /** Typed number that is not a length, e.g. a count (points are ignored). */
   getNumber(req: NumberRequest): Promise<NumberResult>;
+  /** One line of text for the drawing. */
+  getText(req: TextRequest): Promise<TextResult>;
   /** Object selection (tap, window, crossing). Uses the pre-selection when there is one. */
   getSelection(req: SelectionRequest): Promise<SelectionResult>;
   /** Picks one editable entity. */

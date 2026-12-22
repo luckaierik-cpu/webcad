@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { arcShape, circleShape, dimensionShape, lineShape, polylineShape } from '../geometry/shapes';
+import { arcShape, circleShape, dimensionShape, lineShape, polylineShape, textShape } from '../geometry/shapes';
 import { vec } from '../geometry/vec';
 import type { DocumentSnapshot } from '../model/document';
 import { makeEntity } from '../model/entities';
@@ -15,6 +15,7 @@ const snapshot: DocumentSnapshot = {
     makeEntity(arcShape(vec(0, 0), 5, 0.5, 2), 'e3', '0'),
     makeEntity(polylineShape([{ x: 0, y: 0, bulge: 0 }, { x: 5, y: 0, bulge: 0.4142 }, { x: 5, y: 5, bulge: 0 }], true), 'e4', '0'),
     makeEntity(dimensionShape('linear', vec(0, 0), vec(10, 0), vec(5, -5), 0), 'e5', 'l1'),
+    makeEntity(textShape(vec(1, 2), 3.5, 0.5, 'Čap Ø12 „ľavý“'), 'e6', 'l1'),
   ],
 };
 
@@ -52,10 +53,26 @@ describe('project JSON', () => {
     ['zero radius', (o: Record<string, unknown>) => ({ ...o, entities: [{ kind: 'circle', id: 'x', layerId: '0', center: { x: 0, y: 0 }, r: 0 }] }), 'entities[0].r'],
     ['short polyline', (o: Record<string, unknown>) => ({ ...o, entities: [{ kind: 'polyline', id: 'x', layerId: '0', vertices: [{ x: 0, y: 0, bulge: 0 }], closed: false }] }), 'entities[0].vertices'],
     ['bad dimType', (o: Record<string, unknown>) => ({ ...o, entities: [{ kind: 'dimension', dimType: 'angular', id: 'x', layerId: '0', p1: { x: 0, y: 0 }, p2: { x: 0, y: 0 }, loc: { x: 0, y: 0 }, rotation: 0 }] }), 'entities[0].dimType'],
+    ['zero text height', (o: Record<string, unknown>) => ({ ...o, entities: [{ kind: 'text', id: 'x', layerId: '0', pos: { x: 0, y: 0 }, height: 0, angle: 0, value: 'a' }] }), 'entities[0].height'],
+    ['empty text', (o: Record<string, unknown>) => ({ ...o, entities: [{ kind: 'text', id: 'x', layerId: '0', pos: { x: 0, y: 0 }, height: 1, angle: 0, value: '' }] }), 'entities[0].value'],
     ['unknown layer', (o: Record<string, unknown>) => ({ ...o, entities: [{ kind: 'circle', id: 'x', layerId: 'zz', center: { x: 0, y: 0 }, r: 1 }] }), 'entities[0].layerId'],
     ['duplicate id', (o: Record<string, unknown>) => ({ ...o, entities: [{ kind: 'circle', id: 'x', layerId: '0', center: { x: 0, y: 0 }, r: 1 }, { kind: 'circle', id: 'x', layerId: '0', center: { x: 0, y: 0 }, r: 1 }] }), 'entities[1].id'],
   ])('rejects %s', (_name, mutate, path) => {
     expect(parseObj(mutate(base()))).toEqual({ ok: false, error: { code: 'invalid', path } });
+  });
+
+  it('opens a project saved before texts existed', () => {
+    const old = {
+      format: 'webcad',
+      version: 1,
+      units: 'mm',
+      currentLayerId: '0',
+      layers: [{ id: '0', name: '0', color: 7, visible: true, locked: false }],
+      entities: [{ kind: 'line', p1: { x: 0, y: 0 }, p2: { x: 10, y: 0 }, id: 'e1', layerId: '0' }],
+      view: { cx: 0, cy: 0, scale: 1 },
+    };
+    const r = parseObj(old);
+    expect(r.ok && r.data.snapshot.entities).toEqual(old.entities);
   });
 
   it('drops unknown fields, normalizes arc angles, falls back on an unknown current layer and a bad view', () => {

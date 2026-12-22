@@ -10,6 +10,8 @@ export interface InputOptions {
   onAction(action: InputAction): void;
   /** The command line element (keyboard focus detection; focused after typing elsewhere). */
   commandLine(): HTMLInputElement | null;
+  /** A text for the drawing is being typed (Space is then a character). */
+  typingText(): boolean;
 }
 
 const SAMPLE_KIND: Record<string, PointerSample['kind']> = {
@@ -91,9 +93,9 @@ export class DomInput {
     const cmd = this.opts.commandLine();
     const focus: KeyFocus =
       target && target === cmd ? 'commandLine' : target?.closest('input, textarea, select') ? 'otherField' : 'none';
-    const action = mapKey(e, focus, !cmd?.value);
+    const action = mapKey(e, focus, !cmd?.value, this.opts.typingText());
     if (!action) return;
-    // Space inside the command line confirms (AutoCAD); never insert it.
+    // Space inside the command line confirms (AutoCAD) and is not inserted.
     e.preventDefault();
     this.opts.onAction(action);
     if (action.type === 'typeChar') cmd?.focus({ preventScroll: true });

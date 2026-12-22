@@ -1,7 +1,8 @@
 import { bboxIntersects, bboxOfShape } from '../geometry/bbox';
 import { dimensionGeometry, screenDimStyle, type DimGeometry } from '../geometry/dimension';
 import { primitivesOf } from '../geometry/primitives';
-import type { AnyShape, Primitive } from '../geometry/shapes';
+import type { AnyShape, Primitive, TextShape } from '../geometry/shapes';
+import { textLength } from '../geometry/text';
 import { vec, type Vec2 } from '../geometry/vec';
 import type { ReadonlyDocument } from '../model/document';
 import type { Entity, EntityId } from '../model/entities';
@@ -60,6 +61,9 @@ const COLORS = {
 };
 
 const DIM_FONT = 'system-ui, sans-serif';
+/** Texts are drawn at this font size and scaled to their height and length in the drawing. */
+const TEXT_FONT_PX = 100;
+const TEXT_FONT = `${TEXT_FONT_PX}px Arial, Helvetica, sans-serif`;
 
 /** What was drawn for one dimension in the last frame (screen px); read by tests via the debug state. */
 export interface DrawnDimension {
@@ -69,11 +73,22 @@ export interface DrawnDimension {
   readonly arrows: readonly { readonly x: number; readonly y: number }[];
 }
 
+/** One text drawn in the last frame (screen px of its insertion point, height of capitals, length). */
+export interface DrawnText {
+  readonly value: string;
+  readonly x: number;
+  readonly y: number;
+  readonly px: number;
+  readonly width: number;
+}
+
 /** Draws a frame onto a 2D canvas. Reads the model; never modifies it. */
 export class CanvasRenderer {
   private readonly ctx: CanvasRenderingContext2D;
   /** Dimensions drawn in the last frame. */
   drawnDimensions: DrawnDimension[] = [];
+  /** Texts drawn in the last frame. */
+  drawnTexts: DrawnText[] = [];
 
   constructor(private readonly canvas: HTMLCanvasElement) {
     const ctx = canvas.getContext('2d');
@@ -95,6 +110,7 @@ export class CanvasRenderer {
   draw(f: FrameState): void {
     const { ctx } = this;
     this.drawnDimensions = [];
+    this.drawnTexts = [];
     ctx.fillStyle = COLORS.background;
     ctx.fillRect(0, 0, f.viewport.width, f.viewport.height);
     if (f.showGrid) this.drawGrid(f.camera, f.viewport);
@@ -124,13 +140,13 @@ export class CanvasRenderer {
       if (sel.length) {
         ctx.lineWidth = 2;
         ctx.setLineDash([7, 4]);
-        this.strokeShapes(sel, f.camera, f.viewport);
+        this.strokeShapes(sel, f.camera, f.viewport, true);
         ctx.setLineDash([]);
       }
       const hover = inView.find((e) => e.id === f.hover && !marked(e));
       if (hover) {
         ctx.lineWidth = 3;
-        this.strokeShapes([hover], f.camera, f.viewport);
+        this.strokeShapes([hover], f.camera, f.viewport, true);
       }
     }
     ctx.globalAlpha = 1;
@@ -148,12 +164,18 @@ export class CanvasRenderer {
     if (f.snap) this.drawSnap(f.snap, f.camera, f.viewport);
   }
 
-  /** Strokes curves and dimension lines in one path, then fills dimension arrows and text. */
-  private strokeShapes(shapes: readonly AnyShape[], cam: Camera, vp: Viewport): void {
+  /**
+   * Strokes curves and dimension lines in one path, then fills dimension arrows and texts. outlineTexts
+   * draws the box of texts too: letters are filled, so a dashed or thicker line would not show on them.
+   */
+  private strokeShapes(shapes: readonly AnyShape[], cam: Camera, vp: Viewport, outlineTexts = false): void {
     const { ctx } = this;
     const dims: DimGeometry[] = [];
+    const texts: TextShape[] = [];
     ctx.beginPath();
     for (const s of shapes) {
+      if (s.kind === 'text') texts.push(s);
+      if (s.kind === 'text' && !outlineTexts) continue;
       if (s.kind === 'dimension') {
         // Text, arrows and extension offsets keep their screen size at every zoom (px, not mm).
         const g = dimensionGeometry(s, screenDimStyle(cam.scale));
@@ -163,6 +185,30 @@ export class CanvasRenderer {
     }
     ctx.stroke();
     if (dims.length) this.fillDimensions(dims, cam, vp);
+    if (texts.length) this.fillTexts(texts, cam, vp);
+  }
+
+  /** Texts keep their size in mm. The font is fitted to the text box the geometry works with. */
+  private fillTexts(texts: readonly TextShape[], cam: Camera, vp: Viewport): void {
+    const { ctx } = this;
+    ctx.save();
+    ctx.font = TEXT_FONT;
+    const capPx = ctx.measureText('H').actualBoundingBoxAscent || TEXT_FONT_PX;
+    for (const t of texts) {
+      const p = worldToScreen(cam, vp, t.pos);
+      const px = t.height * cam.scale;
+      const width = textLength(t.value, t.height) * cam.scale;
+      const natural = ctx.measureText(t.value).width;
+      if (!(natural > 0)) continue;
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.rotate(-t.angle); // Y flip: world CCW is screen clockwise
+      ctx.scale(width / natural, px / capPx);
+      ctx.fillText(t.value, 0, 0);
+      ctx.restore();
+      this.drawnTexts.push({ value: t.value, x: p.x, y: p.y, px, width });
+    }
+    ctx.restore();
   }
 
   private fillDimensions(dims: readonly DimGeometry[], cam: Camera, vp: Viewport): void {

@@ -6,7 +6,7 @@
 - [x] **MIERKA (SCALE)** – základný bod + faktor, aj cez referenčnú dĺžku. Hraničné prípady: faktor 0 alebo záporný.
 - [x] **POLE (ARRAY)** – obdĺžnikové (riadky, stĺpce, rozostup) a kruhové (počet, uhol, stred). Hraničný prípad: počet 1.
 - [x] **ROZLOZ (EXPLODE)** lomenej čiary alebo obdĺžnika na úsečky a oblúky a **SPOJ (JOIN)** naopak. Hraničný prípad: spojenie nenadväzujúcich úsečiek.
-- [ ] **TEXT (DT)** – bod vloženia, výška v mm, uhol, jeden riadok obsahu (na telefóne systémová klávesnica); neskoršia úprava; všetky úpravy a Späť/Znovu, po zrkadlení čitateľný; staré projekty sa dajú otvoriť; DXF export aj import s diakritikou (overené cez ezdxf); reťazenie kontúr text ignoruje.
+- [x] **TEXT (DT)** – bod vloženia, výška v mm, uhol, jeden riadok obsahu (na telefóne systémová klávesnica); neskoršia úprava; všetky úpravy a Späť/Znovu, po zrkadlení čitateľný; staré projekty sa dajú otvoriť; DXF export aj import s diakritikou (overené cez ezdxf); reťazenie kontúr text ignoruje.
 - [x] **Mapovanie pera** – overené používateľom na telefóne, funguje; súčasné mapovanie je finálne (2026-12-22, PLAN.md, kap. 8a).
 
 ## Roadmapa: príprava dielov pre Heidenhain TNC 640 (2,5D)
@@ -23,7 +23,7 @@ Hotovo, keď: výkres v palcoch má po importe správne rozmery v mm a súčet i
 Neblokuje F2 ani F3.
 - [ ] **INSERT** – bloky rozložiť na entity.
 - [ ] **SPLINE, ELLIPSE** – náhrada oblúkmi a úsečkami v zadanej tolerancii.
-- [ ] **TEXT, MTEXT** – až po úlohe TEXT.
+- [ ] **MTEXT** – viacriadkový text (jednoriadkový TEXT sa importuje od úlohy TEXT).
 - [ ] **Duplicitné čiary** – nájsť a ohlásiť.
 
 Hotovo, keď: dodané DXF sedia s kontrolou cez ezdxf na ±0,01 mm. Riziko: SPLINE dá stovky krátkych úsečiek → trhaný posuv na stroji.

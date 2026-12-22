@@ -1,5 +1,6 @@
 import { bboxExpand, bboxIntersects, bboxOfShape, type BBox } from '../geometry/bbox';
 import { distanceToShape } from '../geometry/closest';
+import { isCurve } from '../geometry/shapes';
 import { shapeCrossesRect, shapeInsideRect } from '../geometry/rect';
 import type { Vec2 } from '../geometry/vec';
 import type { ReadonlyDocument } from './document';
@@ -33,7 +34,9 @@ export function entityAt(
   for (const e of doc.entities()) {
     if (!isEditable(doc, e) || !filter(e)) continue;
     if (!bboxIntersects(bboxOfShape(e), probe)) continue;
-    const d = distanceToShape(p, e);
+    const near = distanceToShape(p, e);
+    // A text is hit anywhere in its box: it must not hide the curves drawn over it.
+    const d = !isCurve(e) && near === 0 ? tol : near;
     if (d <= tol && d < bestD) {
       best = e;
       bestD = d;

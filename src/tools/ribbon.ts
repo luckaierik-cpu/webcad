@@ -12,8 +12,8 @@ export interface RibbonTab {
 }
 
 export const RIBBON_TABS: readonly RibbonTab[] = [
-  { id: 'draw', items: ['line', 'pline', 'rect', 'circle', 'arc'] },
-  { id: 'modify', items: ['erase', 'move', 'copy', 'rotate', 'mirror', 'offset', 'trim', 'extend', 'fillet', 'scale', 'array', 'explode', 'join'] },
+  { id: 'draw', items: ['line', 'pline', 'rect', 'circle', 'arc', 'text'] },
+  { id: 'modify', items: ['erase', 'move', 'copy', 'rotate', 'mirror', 'offset', 'trim', 'extend', 'fillet', 'scale', 'array', 'explode', 'join', 'editText'] },
   { id: 'dim', items: ['dimLinear', 'dimAligned', 'dimRadius', 'dimDiameter'] },
   { id: 'file', items: ['newDrawing', 'open', 'save', 'dxfExport', 'dxfImport'] },
 ];

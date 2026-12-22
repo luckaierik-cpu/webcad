@@ -21,6 +21,7 @@ export interface DebugState {
   fileName: string | null;
   restoreOffer: { savedAt: number; count: number } | null;
   autosavePending: boolean;
+  texts: Array<{ value: string; x: number; y: number; px: number; width: number }>;
   dimensions: Array<{ value: string; text: { x: number; y: number; px: number; width: number }; arrows: Array<{ x: number; y: number }> }>;
 }
 

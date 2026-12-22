@@ -3,6 +3,7 @@ import { arcEndPoint, arcStartPoint } from './arc';
 import { dimensionPoints } from './dimension';
 import { primitivesOf } from './primitives';
 import type { AnyShape, Primitive } from './shapes';
+import { textCorners } from './text';
 import type { Vec2 } from './vec';
 
 export interface BBox {
@@ -73,6 +74,7 @@ export function bboxOfPrimitive(p: Primitive): BBox {
 
 export function bboxOfShape(s: AnyShape): BBox {
   if (s.kind === 'dimension') return bboxOfPoints(dimensionPoints(s));
+  if (s.kind === 'text') return bboxOfPoints(textCorners(s));
   if (s.kind === 'polyline') {
     let b = bboxOfPoints(s.vertices);
     for (const p of primitivesOf(s)) b = bboxUnion(b, bboxOfPrimitive(p));

@@ -57,10 +57,22 @@ export interface DimensionShape {
   readonly rotation: number;
 }
 
-/** Any drawable shape (curves and annotations). */
-export type AnyShape = Shape | DimensionShape;
+/** One line of text. pos = left end of the baseline, height = height of capital letters (mm), angle in radians. */
+export interface TextShape {
+  readonly kind: 'text';
+  readonly pos: Vec2;
+  readonly height: number;
+  readonly angle: number;
+  readonly value: string;
+}
 
-export const isCurve = <S extends AnyShape>(s: S): s is Exclude<S, DimensionShape> => s.kind !== 'dimension';
+/** Shapes that are not curves: drawn and edited, but ignored by geometric algorithms and contours. */
+export type AnnotationShape = DimensionShape | TextShape;
+
+/** Any drawable shape (curves and annotations). */
+export type AnyShape = Shape | AnnotationShape;
+
+export const isCurve = <S extends AnyShape>(s: S): s is Exclude<S, AnnotationShape> => s.kind !== 'dimension' && s.kind !== 'text';
 
 /** Atomic curve pieces that all algorithms operate on. */
 export type Primitive = LineShape | CircleShape | ArcShape;
@@ -78,6 +90,13 @@ export const polylineShape = (vertices: readonly PolyVertex[], closed: boolean):
   kind: 'polyline',
   vertices,
   closed,
+});
+export const textShape = (pos: Vec2, height: number, angle: number, value: string): TextShape => ({
+  kind: 'text',
+  pos,
+  height,
+  angle,
+  value,
 });
 export const dimensionShape = (dimType: DimType, p1: Vec2, p2: Vec2, loc: Vec2, rotation = 0): DimensionShape => ({
   kind: 'dimension',
