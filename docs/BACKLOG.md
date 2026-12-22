@@ -4,7 +4,7 @@
 
 - [x] **MIERKA (SCALE)** – základný bod + faktor, aj cez referenčnú dĺžku. Hraničné prípady: faktor 0 alebo záporný.
 - [x] **POLE (ARRAY)** – obdĺžnikové (riadky, stĺpce, rozostup) a kruhové (počet, uhol, stred). Hraničný prípad: počet 1.
-- [ ] **ROZLOZ (EXPLODE)** lomenej čiary alebo obdĺžnika na úsečky a oblúky a **SPOJ (JOIN)** naopak. Hraničný prípad: spojenie nenadväzujúcich úsečiek.
+- [x] **ROZLOZ (EXPLODE)** lomenej čiary alebo obdĺžnika na úsečky a oblúky a **SPOJ (JOIN)** naopak. Hraničný prípad: spojenie nenadväzujúcich úsečiek.
 - [ ] **TEXT** – jednoduchý text, výška v mm, miesto ťuknutím; uložiť do projektu aj DXF.
 - [ ] **Mapovanie pera podľa /pen-test** – ČAKÁ na snímky od používateľa, zatiaľ nerobiť (pozri PLAN.md, kap. 8a).
 
@@ -28,7 +28,7 @@ Neblokuje F2 ani F3.
 Hotovo, keď: dodané DXF sedia s kontrolou cez ezdxf na ±0,01 mm. Riziko: SPLINE dá stovky krátkych úsečiek → trhaný posuv na stroji.
 
 ### F2 – Výber kontúr · L (po SPOJ a F1a)
-- [ ] **Reťazenie** – čistá funkcia `geometry/chain.ts` s nastaviteľnou toleranciou medzery (spoločná so SPOJ).
+- [x] **Reťazenie** – čistá funkcia `geometry/chain.ts` s nastaviteľnou toleranciou medzery (spoločná so SPOJ; hotové s úlohou ROZLOZ/SPOJ).
 - [ ] **Rozbor kontúr** – smer, plocha, vnorenie obrys / kapsa / ostrov.
 - [ ] **KONTURA (CONTOUR)** – ťuknutie na hranu vyberie celú slučku; pri vetvení sa opýta.
 - [ ] **Diery** – kružnice zoskupené podľa priemeru.

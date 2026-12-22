@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { arcEndPoint, arcMidPoint, arcStartPoint } from '../geometry/arc';
+import { chainShapes } from '../geometry/chain';
 import { dimensionText } from '../geometry/dimension';
+import { isCurve } from '../geometry/shapes';
 import { vec } from '../geometry/vec';
 import { UndoStack } from '../commands/undoStack';
 import { AddLayer, SetCurrentLayer } from '../commands/layerCommands';
@@ -8,6 +10,8 @@ import { CadDocument } from '../model/document';
 import type { Entity, EntityId } from '../model/entities';
 import type { InstantCommand } from '../tools/registry';
 import type { ToolVars } from '../tools/types';
+import { readDxf } from '../io/dxf/reader';
+import { writeDxf } from '../io/dxf/writer';
 import { sk } from '../i18n/sk';
 import { formatPrompt, matchOption, ToolRunner } from './toolRunner';
 
@@ -745,6 +749,162 @@ describe('POLE / ARRAY (scripted)', () => {
     t.selection.pre = [src.id];
     await t.type('POLE', 'O', '2', '1', '5');
     expect(t.entities().map((e) => e.layerId)).toEqual([src.layerId, src.layerId]);
+  });
+});
+
+describe('ROZLOZ / EXPLODE and SPOJ / JOIN (scripted)', () => {
+  type T = ReturnType<typeof setup>;
+  const selectAll = (t: T) => {
+    t.selection.pre = t.entities().map((e) => e.id);
+  };
+  const poly = (e: Entity | undefined) => {
+    if (e?.kind !== 'polyline') throw new Error('not a polyline');
+    return e;
+  };
+  /** Rectangle 100 × 50 with R5 corners (4 lines, 4 arcs). */
+  async function roundedRect(t: T) {
+    t.vars.filletRadius = 5;
+    await t.type('OBDLZNIK', '0,0', '100,50', 'ZAOBLI', 'P');
+    await t.pickEntity(t.entities()[0]!.id, 50, 0);
+  }
+
+  it('ROZLOZ: rectangle → 4 lines, one undo step, redo', async () => {
+    const t = setup();
+    await t.type('OBDLZNIK', '0,0', '100,50');
+    selectAll(t);
+    await t.type('ROZLOZ');
+    expect(t.entities()).toMatchObject([
+      { kind: 'line', p1: { x: 0, y: 0 }, p2: { x: 100, y: 0 } },
+      { kind: 'line', p1: { x: 100, y: 0 }, p2: { x: 100, y: 50 } },
+      { kind: 'line', p1: { x: 100, y: 50 }, p2: { x: 0, y: 50 } },
+      { kind: 'line', p1: { x: 0, y: 50 }, p2: { x: 0, y: 0 } },
+    ]);
+    expect(t.messages.at(-1)).toBe(sk.messages.exploded(1, 4));
+    t.undoStack.undo();
+    expect(t.entities().map((e) => e.kind)).toEqual(['polyline']);
+    t.undoStack.redo();
+    expect(t.entities()).toHaveLength(4);
+  });
+
+  it('ROZLOZ: arcs stay arcs; other objects are left alone and counted; EXPLODE and X', async () => {
+    for (const name of ['EXPLODE', 'X']) {
+      const t = setup();
+      await roundedRect(t);
+      await t.type('KRUZNICA', '50,25', '5');
+      selectAll(t);
+      await t.type(name);
+      const kinds = t.entities().map((e) => e.kind);
+      expect(kinds.filter((k) => k === 'line')).toHaveLength(4);
+      expect(kinds.filter((k) => k === 'arc')).toHaveLength(4);
+      expect(kinds.filter((k) => k === 'circle')).toHaveLength(1);
+      expect(t.messages.at(-1)).toBe(sk.messages.explodeSkipped(1));
+    }
+  });
+
+  it('ROZLOZ: nothing explodable changes nothing (no undo step)', async () => {
+    const t = setup();
+    await t.type('CIARA', '0,0', '10,0', '');
+    selectAll(t);
+    await t.type('ROZLOZ');
+    expect(t.messages.at(-1)).toBe(sk.messages.explodeSkipped(1));
+    t.undoStack.undo(); // the line itself
+    expect(t.entities()).toHaveLength(0);
+  });
+
+  it('ROZLOZ and SPOJ are inverse: rounded rectangle, also after a shuffled selection', async () => {
+    const t = setup();
+    await roundedRect(t);
+    const original = poly(t.entities()[0]);
+    selectAll(t);
+    await t.type('ROZLOZ');
+    const ids = t.entities().map((e) => e.id);
+    t.selection.pre = [0, 5, 2, 7, 4, 1, 6, 3].map((i) => ids[i]!);
+    await t.type('SPOJ');
+    expect(t.entities()).toHaveLength(1);
+    const back = poly(t.entities()[0]);
+    expect(back.closed).toBe(true);
+    expect(back.vertices).toHaveLength(8);
+    back.vertices.forEach((v, i) => {
+      expect(v.x).toBeCloseTo(original.vertices[i]!.x, 9);
+      expect(v.y).toBeCloseTo(original.vertices[i]!.y, 9);
+      expect(v.bulge).toBeCloseTo(original.vertices[i]!.bulge, 9);
+    });
+    expect(t.messages.at(-1)).toBe(sk.messages.joined(8, 1, 1));
+    t.undoStack.undo();
+    expect(t.entities()).toHaveLength(8);
+    t.undoStack.redo();
+    expect(t.entities()).toHaveLength(1);
+  });
+
+  it('SPOJ: opposite directions; the first selected object gives id and layer; JOIN and J', async () => {
+    for (const name of ['JOIN', 'J']) {
+      const t = setup();
+      await t.type('CIARA', '0,0', '10,0', '', 'CIARA', '20,5', '10,0', '');
+      const [a, b] = t.entities();
+      t.selection.pre = [b!.id, a!.id];
+      await t.type(name);
+      expect(t.entities()).toHaveLength(1);
+      const p = poly(t.entities()[0]);
+      expect(p.id).toBe(b!.id);
+      expect(p.closed).toBe(false);
+      expect(p.vertices.map((v) => [v.x, v.y])).toEqual([[20, 5], [10, 0], [0, 0]]);
+    }
+  });
+
+  it('SPOJ: lines that do not meet stay as they are, with a message and no undo step', async () => {
+    const t = setup();
+    await t.type('CIARA', '0,0', '10,0', '', 'CIARA', '10.001,0', '20,0', '');
+    const before = t.entities();
+    selectAll(t);
+    await t.type('SPOJ');
+    expect(t.messages.at(-1)).toBe(sk.messages.joinNothing);
+    expect(t.entities()).toEqual(before);
+    t.undoStack.undo(); // the second line: the join added no step
+    expect(t.entities()).toHaveLength(1);
+  });
+
+  it('SPOJ: joins what meets, reports the rest (separate line, circle)', async () => {
+    const t = setup();
+    await t.type('CIARA', '0,0', '10,0', '10,10', '', 'CIARA', '50,0', '60,0', '', 'KRUZNICA', '0,0', '3');
+    selectAll(t);
+    await t.type('SPOJ');
+    expect(t.entities().map((e) => e.kind).sort()).toEqual(['circle', 'line', 'polyline']);
+    expect(t.messages.slice(-3)).toEqual([sk.messages.joined(2, 1, 0), sk.messages.joinSeparate(1), sk.messages.joinSkipped(1)]);
+  });
+
+  it('SPOJ: a branch is not guessed', async () => {
+    const t = setup();
+    await t.type('CIARA', '0,0', '10,0', '', 'CIARA', '10,0', '20,5', '', 'CIARA', '10,0', '20,-5', '');
+    selectAll(t);
+    await t.type('SPOJ');
+    expect(t.entities()).toHaveLength(3);
+    expect(t.messages.slice(-2)).toEqual([sk.messages.joinNothing, sk.messages.joinBranch(1)]);
+  });
+
+  it('SPOJ: an open polyline ending at its start is closed; Enter without a selection ends', async () => {
+    const t = setup();
+    await t.type('LOMENA', '0,0', '10,0', '0,10', '0,0', '');
+    selectAll(t);
+    await t.type('SPOJ');
+    expect(poly(t.entities()[0])).toMatchObject({ closed: true });
+    expect(poly(t.entities()[0]).vertices).toHaveLength(3);
+    await t.type('SPOJ', '');
+    expect(t.runner.activeTool).toBeNull();
+  });
+
+  it('SPOJ works on an exploded contour that went through DXF', async () => {
+    const t = setup();
+    await roundedRect(t);
+    selectAll(t);
+    await t.type('ROZLOZ');
+    const r = readDxf(writeDxf(t.doc.snapshot()), { allocId: () => t.doc.allocId(), allocLayerId: () => t.doc.allocLayerId() });
+    if (!r.ok) throw new Error('DXF not readable');
+    const shapes = r.data.snapshot.entities.filter(isCurve);
+    expect(shapes).toHaveLength(8);
+    const { chains, branches } = chainShapes(shapes);
+    expect(chains).toHaveLength(1);
+    expect(chains[0]).toMatchObject({ closed: true });
+    expect(branches).toEqual([]);
   });
 });
 

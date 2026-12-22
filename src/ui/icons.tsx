@@ -94,6 +94,18 @@ export const icons: Record<string, ReactElement> = {
       <path d="M4 4h6v6H4zM14 4h6v6h-6zM14 14h6v6h-6z" strokeDasharray="2.5 2" />
     </svg>
   ),
+  explode: (
+    <svg viewBox="0 0 24 24" {...P}>
+      <path d="M8 4h8M8 20h8M4 8v8M20 8v8" />
+      <path d="m9.5 9.5 5 5M14.5 9.5l-5 5" />
+    </svg>
+  ),
+  join: (
+    <svg viewBox="0 0 24 24" {...P}>
+      <path d="M3.5 19 12 7l8.5 12" />
+      <circle cx="12" cy="7" r="2.6" />
+    </svg>
+  ),
   mirror: (
     <svg viewBox="0 0 24 24" {...P}>
       <path d="M12 3v18" strokeDasharray="2.5 2" />

@@ -170,3 +170,22 @@ test('Pole from the Upraviť tab: rectangular 2 × 3 and polar 4 × 360°, Spä�
   expect(c.x).toBeCloseTo(-20, 9);
   expect(c.y).toBeCloseTo(0, 9);
 });
+
+test('Rozložiť and Spojiť from the Upraviť tab: rectangle → 4 lines → closed polyline, Späť/Znovu', async ({ page }) => {
+  await cmd(page, 'REC', '0,0', '40,20', 'ZOOM', 'R');
+  const p = await pen(page);
+  const kinds = async () => (await state(page)).entities.map((e) => e.kind);
+  const selectAll = async () => p.drag(await toPage(page, { x: -2, y: 22 }), await toPage(page, { x: 42, y: -2 }));
+  await selectAll();
+  await tapTool(page, 'explode');
+  expect(await kinds()).toEqual(['line', 'line', 'line', 'line']);
+  await selectAll();
+  await tapTool(page, 'join');
+  await p.close();
+  expect(await kinds()).toEqual(['polyline']);
+  expect((await state(page)).entities[0]).toMatchObject({ closed: true });
+  await tapTool(page, 'undo');
+  expect(await kinds()).toHaveLength(4);
+  await tapTool(page, 'redo');
+  expect(await kinds()).toEqual(['polyline']);
+});

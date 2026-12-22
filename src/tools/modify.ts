@@ -1,10 +1,11 @@
 import { polarArrayAngles, rectangularArrayOffsets } from '../geometry/array';
 import { bboxExpand, bboxIntersects, bboxOfShape } from '../geometry/bbox';
+import { chainShapes, chainToPolyline } from '../geometry/chain';
 import { paramOf } from '../geometry/curve';
 import { extendShape } from '../geometry/extend';
 import { filletPolylineVertices, filletPrimitives, type FilletFailure } from '../geometry/fillet';
 import { offsetThrough, offsetTowards } from '../geometry/offset';
-import { segmentCount } from '../geometry/polyline';
+import { polylinePrimitives, segmentCount } from '../geometry/polyline';
 import { isCurve, lineShape, type AnyShape, type Shape } from '../geometry/shapes';
 import { angleOf, TAU } from '../geometry/angle';
 import { EPS_POINT } from '../geometry/tolerance';
@@ -264,6 +265,55 @@ export const arrayTool: ToolDef = {
     const t = await ctx.getChoice({ prompt: sk.prompts.arrayType, options: [OPT_RECTANGULAR, OPT_POLAR] });
     if (t.type === 'option' && t.key === 'polar') await polarArray(ctx, ents, maxItems);
     else await rectangularArray(ctx, ents, maxItems);
+  },
+};
+
+export const explodeTool: ToolDef = {
+  id: 'explode',
+  names: ['ROZLOZ', 'EXPLODE', 'X'],
+  label: sk.tools.explode,
+  async run(ctx) {
+    const ents = await selectEntities(ctx);
+    if (!ents.length) return;
+    const parts = ents.map((e) => (e.kind === 'polyline' ? polylinePrimitives(e) : []));
+    const before = ents.filter((_, i) => parts[i]!.length > 0);
+    if (before.length) {
+      const after = ents.flatMap((e, i) => parts[i]!.map((s) => makeEntity(s, ctx.newId(), e.layerId)));
+      ctx.execute(new ReplaceEntities(before, after, sk.tools.explode));
+      ctx.message(sk.messages.exploded(before.length, after.length));
+    }
+    if (before.length < ents.length) ctx.message(sk.messages.explodeSkipped(ents.length - before.length));
+  },
+};
+
+/** Lines, arcs and open polylines have ends to join. */
+const hasEnds = (e: Entity): e is CurveEntity =>
+  e.kind === 'line' || e.kind === 'arc' || (e.kind === 'polyline' && !e.closed && e.vertices.length > 1);
+
+export const joinTool: ToolDef = {
+  id: 'join',
+  names: ['SPOJ', 'JOIN', 'J'],
+  label: sk.tools.join,
+  async run(ctx) {
+    const selected = await selectEntities(ctx);
+    if (!selected.length) return;
+    const ents = selected.filter(hasEnds);
+    const { chains, branches } = chainShapes(ents);
+    // A single open polyline whose ends meet becomes a closed one.
+    const joined = chains.filter((c) => c.links.length > 1 || (c.closed && ents[c.links[0]!.index]!.kind === 'polyline'));
+    if (joined.length) {
+      const before = joined.flatMap((c) => c.links.map((l) => ents[l.index]!));
+      // The first selected object of each chain gives its identity and layer (like AutoCAD's source object).
+      const after = joined.map((c) =>
+        withShape(ents[Math.min(...c.links.map((l) => l.index))]!, chainToPolyline(ents, c)),
+      );
+      ctx.execute(new ReplaceEntities(before, after, sk.tools.join));
+      ctx.message(sk.messages.joined(before.length, joined.length, joined.filter((c) => c.closed).length));
+      const separate = ents.length - before.length;
+      if (separate) ctx.message(sk.messages.joinSeparate(separate));
+    } else if (ents.length) ctx.message(sk.messages.joinNothing);
+    if (branches.length) ctx.message(sk.messages.joinBranch(branches.length));
+    if (ents.length < selected.length) ctx.message(sk.messages.joinSkipped(selected.length - ents.length));
   },
 };
 
