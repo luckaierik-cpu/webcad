@@ -74,3 +74,14 @@ test('Kontúra: the tolerance by its button', async ({ page }) => {
   await keypad(page, '0.2');
   await expect(page.getByTestId('prompt')).toHaveText('Ťuknite na hranu kontúry (Enter = koniec) alebo [Tolerancia]:');
 });
+
+test('Diery: the button of a diameter selects the group', async ({ page }) => {
+  await page.locator('[data-action="menu"]').tap();
+  await page.locator('[data-menu="open-sample"]').tap();
+  await expect.poll(async () => (await state(page)).entities.length).toBeGreaterThan(10);
+  await tapTool(page, 'holes');
+  expect(await history(page)).toContain('Diery: 5 (4× Ø12, 1× Ø40).');
+  await page.locator('[data-option="12"]').tap();
+  await page.locator('[data-key="enter"]').tap();
+  expect((await state(page)).selection).toHaveLength(4);
+});

@@ -14,3 +14,7 @@ export const EPS_PARAM = 1e-12;
 export const EPS_DIR = 1e-9;
 /** Bulges smaller than this use the leading term of the segment area (the exact formula loses digits). */
 export const EPS_BULGE = 1e-4;
+/** Circles whose diameters differ by at most this belong to one hole size (mm). */
+export const TOL_DIAMETER = 1e-3;
+/** Two free ends up to this far apart are reported as a gap, further apart as two loose ends (mm). */
+export const MAX_GAP = 1;

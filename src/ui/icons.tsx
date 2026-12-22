@@ -43,6 +43,14 @@ export const icons: Record<string, ReactElement> = {
       <path d="M14 14l7 3-3 1-1 3z" />
     </svg>
   ),
+  holes: (
+    <svg viewBox="0 0 24 24" {...P}>
+      <circle cx="7" cy="7" r="3" />
+      <circle cx="17" cy="7" r="3" />
+      <circle cx="7" cy="17" r="3" />
+      <circle cx="17" cy="17" r="3" />
+    </svg>
+  ),
   editText: (
     <svg viewBox="0 0 24 24" {...P}>
       <path d="M3 7V4h11v3M8.5 4v13M6.5 17h4" />

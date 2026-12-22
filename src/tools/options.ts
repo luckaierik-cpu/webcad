@@ -19,6 +19,7 @@ export const OPT_POLAR: PromptOption = { key: 'polar', label: sk.options.polar, 
 export const OPT_HEIGHT: PromptOption = { key: 'height', label: sk.options.height };
 export const OPT_ANGLE: PromptOption = { key: 'angle', label: sk.options.angle };
 export const OPT_TOLERANCE: PromptOption = { key: 'tolerance', label: sk.options.tolerance };
+export const OPT_ALL: PromptOption = { key: 'all', label: sk.options.all, aliases: ['A'] };
 export const OPT_VERTICAL: PromptOption = { key: 'vertical', label: sk.options.vertical, shortcut: 'V' };
 
 /** Shortcut of an option: explicit, else its first letter (must be unique within one prompt). */

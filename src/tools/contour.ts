@@ -1,13 +1,14 @@
 import { chainToPolyline, type ChainLink } from '../geometry/chain';
 import { contourArea, contourContains, contourDirection, findContours, roleAtDepth, type ContourRole, type ContourShape } from '../geometry/contour';
+import { findHoles } from '../geometry/holes';
 import { isCurve } from '../geometry/shapes';
 import { traceLoop } from '../geometry/trace';
 import type { CurveEntity, EntityId } from '../model/entities';
 import { isEditable } from '../model/query';
 import { sk } from '../i18n/sk';
 import { askTolerance } from './modify';
-import { OPT_TOLERANCE } from './options';
-import type { ToolContext, ToolDef } from './types';
+import { OPT_ALL, OPT_TOLERANCE } from './options';
+import type { PromptOption, ToolContext, ToolDef } from './types';
 
 /** Number for a message: at most the given decimals, no trailing zeros. */
 const shown = (v: number, decimals: number): string => String(Number(v.toFixed(decimals)) + 0);
@@ -84,6 +85,39 @@ export const contourTool: ToolDef = {
     }
     if (!selected.size) return;
     ctx.message(sk.messages.contoursSelected(loops, selected.size));
+    ctx.select([...selected]);
+  },
+};
+
+export const holesTool: ToolDef = {
+  id: 'holes',
+  names: ['DIERY', 'HOLES'],
+  label: sk.tools.holes,
+  async run(ctx) {
+    const curves = contourCurves(ctx);
+    const groups = findHoles(curves, ctx.vars.contourTol).map((g) => ({
+      size: shown(g.diameter, 3),
+      ids: g.indices.map((i) => curves[i]!.id),
+    }));
+    if (!groups.length) return ctx.message(sk.messages.noHoles);
+    const total = groups.reduce((sum, g) => sum + g.ids.length, 0);
+    ctx.message(sk.messages.holesFound(total, groups.map((g) => sk.options.holes(g.ids.length, g.size)).join(', ')));
+    // The diameter itself is the shortcut; a comma is accepted like in the drawing.
+    const options: PromptOption[] = groups.map((g) => ({
+      key: g.size,
+      label: sk.options.holes(g.ids.length, g.size),
+      shortcut: g.size,
+      aliases: [g.size.replace('.', ',')],
+    }));
+    if (groups.length > 1) options.push(OPT_ALL);
+    const selected = new Set<EntityId>();
+    for (;;) {
+      ctx.highlight([...selected]);
+      const r = await ctx.getChoice({ prompt: sk.prompts.holesPick, options });
+      if (r.type === 'enter') break;
+      for (const g of groups) if (r.key === OPT_ALL.key || r.key === g.size) g.ids.forEach((id) => selected.add(id));
+      ctx.message(sk.messages.holesSelected(selected.size));
+    }
     ctx.select([...selected]);
   },
 };

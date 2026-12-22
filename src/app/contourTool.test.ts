@@ -143,3 +143,52 @@ describe('KONTURA / CONTOUR (scripted)', () => {
     expect(await role(all.findIndex((e) => e.kind === 'polyline'))).toContain('Kontúra: obrys, plocha 19914.16 mm², objekty: 1');
   });
 });
+
+describe('DIERY / HOLES (scripted)', () => {
+  const sample = () => {
+    const t = setup();
+    t.undoStack.execute(new AddEntities([...sampleEntities()], 'x'));
+    return t;
+  };
+  const radii = (t: T) => t.selection.pre.map((id) => t.doc.entity(id)).map((e) => (e?.kind === 'circle' ? e.r : null));
+
+  it('sample part: 4× Ø12 and Ø40; the group is chosen by its diameter', async () => {
+    for (const name of ['DIERY', 'HOLES']) {
+      const t = sample();
+      await t.type(name);
+      expect(t.messages.at(-1)).toBe('Diery: 5 (4× Ø12, 1× Ø40).');
+      expect(t.runner.promptText).toBe('Vyberte priemer (Enter = koniec) alebo [4× Ø12/1× Ø40/Všetky]:');
+      await t.type('4'); // a count is not a diameter
+      expect(t.messages.at(-1)).toBe(sk.messages.invalidInput);
+      await t.type('12');
+      expect(t.highlighted()).toHaveLength(4);
+      await t.type('');
+      expect(radii(t)).toEqual([6, 6, 6, 6]);
+      expect(t.undoStack.canRedo).toBe(false);
+    }
+  });
+
+  it('several groups, all, nothing chosen', async () => {
+    const t = sample();
+    await t.type('DIERY', '40', '12', '');
+    expect(radii(t).sort()).toEqual([20, 6, 6, 6, 6]);
+    t.selection.pre = [];
+    await t.type('DIERY', 'V', '');
+    expect(radii(t)).toHaveLength(5);
+    t.selection.pre = [];
+    await t.type('DIERY', '');
+    expect(t.selection.pre).toEqual([]);
+  });
+
+  it('decimal diameters accept a point and a comma; one group has no Všetky; no circles', async () => {
+    const t = setup();
+    await t.type('KRUZNICA', '0,0', '2.75', 'DIERY');
+    expect(t.runner.options.map((o) => o.label)).toEqual(['1× Ø5.5']);
+    await t.type('5,5', '');
+    expect(radii(t)).toEqual([2.75]);
+    const u = setup();
+    await u.type('CIARA', '0,0', '5,5', '', 'DIERY');
+    expect(u.messages.at(-1)).toBe(sk.messages.noHoles);
+    expect(u.runner.activeTool).toBeNull();
+  });
+});

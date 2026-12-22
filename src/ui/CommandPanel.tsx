@@ -69,7 +69,12 @@ export function CommandPanel({ inputRef }: { inputRef: RefObject<HTMLInputElemen
       <div className="options">
         {options.map((o) => (
           <button key={o.key} className="chip" onClick={() => c.submitOption(o.key)} data-option={o.key}>
-            {o.shortcut ? (
+            {o.shortcut && o.label.endsWith(o.shortcut) ? (
+              <>
+                {o.label.slice(0, -o.shortcut.length)}
+                <u>{o.shortcut}</u>
+              </>
+            ) : o.shortcut ? (
               <>
                 {o.label} <u>({optionShortcut(o)})</u>
               </>
