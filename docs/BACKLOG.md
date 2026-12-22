@@ -15,7 +15,7 @@ Schválené používateľom 2026-12-22. Fázy idú za sebou: F1a → F2 → F3 �
 
 ### F1a – DXF: jednotky a hlásenia · S
 - [x] **Prepočet jednotiek** – `$INSUNITS` (palce, cm, m…) prepočítať na mm; výkres bez jednotiek = mm.
-- [ ] **Hlásenie preskočených entít** – každá entita je buď importovaná, alebo vypísaná s typom a počtom.
+- [x] **Hlásenie preskočených entít** – každá entita je buď importovaná, alebo vypísaná s typom a počtom.
 
 Hotovo, keď: výkres v palcoch má po importe správne rozmery v mm a súčet importovaných a vypísaných entít sedí s obsahom súboru.
 

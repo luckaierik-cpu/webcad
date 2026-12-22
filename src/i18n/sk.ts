@@ -276,8 +276,10 @@ export const sk = {
     exported: (name: string) => `Exportované: ${name}`,
     imported: (name: string, n: number) => `Importované: ${name} (objekty: ${n})`,
     importSkipped: (parts: string) => `Preskočené: ${parts}`,
-    importDegenerate: (n: number) => `Vynechané objekty s nulovou dĺžkou alebo polomerom: ${n}`,
-    importPaperSpace: (n: number) => `Vynechané objekty z papierového priestoru (rozvrhnutia): ${n}`,
+    importDegenerate: (parts: string) => `Vynechané, lebo majú nulový rozmer alebo prázdny text: ${parts}`,
+    importPaperSpace: (parts: string) => `Vynechané z papierového priestoru (rozvrhnutia): ${parts}`,
+    importTotal: (total: number, imported: number, left: number) =>
+      `Entity v súbore: ${total} = importované ${imported} + vynechané ${left}.`,
     importUnits: (code: number, factor: number | null) =>
       factor === null
         ? `Výkres má neznáme jednotky (kód ${code}) – rozmery sa neprepočítali, 1 jednotka = 1 mm.`

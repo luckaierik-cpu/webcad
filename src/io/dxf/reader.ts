@@ -13,16 +13,21 @@ import { dxfUnits, type DxfUnits } from './units';
 
 export type DxfReadError = 'binary' | 'malformed' | 'noEntities';
 
+/** Number of entities by DXF type. */
+export type TypeCounts = Readonly<Record<string, number>>;
+
 export interface DxfImport {
   readonly snapshot: DocumentSnapshot;
-  /** Skipped entities by DXF type, e.g. { MTEXT: 3, HATCH: 1 }. */
-  readonly skipped: Readonly<Record<string, number>>;
+  /** Entities in the file; imported + skipped + degenerate + paperSpace always add up to this. */
+  readonly total: number;
+  /** Unsupported or damaged entities by DXF type, e.g. { MTEXT: 3, HATCH: 1 }. */
+  readonly skipped: TypeCounts;
   /** Units of the file when they are not mm (the snapshot is in mm already); null = mm or no units. */
   readonly units: DxfUnits | null;
-  /** Entities of supported types dropped because they are degenerate (zero length/radius). */
-  readonly degenerate: number;
+  /** Entities of supported types with nothing to draw (zero length or radius, empty text). */
+  readonly degenerate: TypeCounts;
   /** Paper-space entities (layouts are not supported). */
-  readonly paperSpace: number;
+  readonly paperSpace: TypeCounts;
 }
 
 export type DxfReadResult = { readonly ok: true; readonly data: DxfImport } | { readonly ok: false; readonly error: DxfReadError };
@@ -160,28 +165,30 @@ export function readDxf(text: string, ids: DxfIds): DxfReadResult {
   // ---- entities ----
   const entities: Entity[] = [];
   const skipped: Record<string, number> = {};
-  let degenerate = 0;
-  let paperSpace = 0;
-  const skip = (type: string) => {
-    skipped[type] = (skipped[type] ?? 0) + 1;
+  const degenerate: Record<string, number> = {};
+  const paperSpace: Record<string, number> = {};
+  let total = 0;
+  const count = (where: Record<string, number>, type: string) => {
+    where[type] = (where[type] ?? 0) + 1;
   };
   const recs = records(pairs, entSec[0], entSec[1], units?.factor ?? 1);
   for (let i = 0; i < recs.length; i++) {
     const r = recs[i]!;
-    // POLYLINE owns the following VERTEX records up to SEQEND.
-    const vertices: Rec[] = [];
-    if (r.type === 'POLYLINE') {
-      while (i + 1 < recs.length && recs[i + 1]!.type === 'VERTEX') vertices.push(recs[++i]!);
+    total++;
+    // POLYLINE owns the following VERTEX records up to SEQEND, INSERT with attributes (group 66) its ATTRIBs.
+    const parts: Rec[] = [];
+    const partType = r.type === 'POLYLINE' ? 'VERTEX' : r.type === 'INSERT' && int(r, 66) === 1 ? 'ATTRIB' : null;
+    if (partType) {
+      while (recs[i + 1]?.type === partType) parts.push(recs[++i]!);
       if (recs[i + 1]?.type === 'SEQEND') i++;
     }
-    if (r.type === 'VERTEX' || r.type === 'SEQEND') continue;
     if (int(r, 67, 0) === 1) {
-      paperSpace++;
+      count(paperSpace, r.type);
       continue;
     }
-    const e = readEntity(r, vertices);
-    if (e === 'skip') skip(r.type);
-    else if (e === 'degenerate') degenerate++;
+    const e = readEntity(r, parts);
+    if (e === 'skip') count(skipped, r.type);
+    else if (e === 'degenerate') count(degenerate, r.type);
     else entities.push(makeEntity(e, ids.allocId(), layerOf(r)));
   }
 
@@ -189,6 +196,7 @@ export function readDxf(text: string, ids: DxfIds): DxfReadResult {
     ok: true,
     data: {
       snapshot: { layers, entities, currentLayerId: DEFAULT_LAYER_ID },
+      total,
       skipped,
       units,
       degenerate,

@@ -417,6 +417,7 @@ Správanie, ktoré PLAN.md neurčoval presne; zvolené podľa AutoCAD-u, prípad
   - *DXF import:* TEXT vrátane zarovnania (prepočíta sa na ľavý dolný bod podľa šírky v aplikácii, preto sa zarovnané texty môžu mierne posunúť) a zrkadlených textov (importujú sa čitateľné). Písmo, sklon a šírkový faktor sa neprenášajú. MTEXT ostáva vo fáze F1b.
 - **DXF import – jednotky (2026-12-22):** dĺžky sa pri čítaní vynásobia podľa `$INSUNITS` (tabuľka `src/io/dxf/units.ts`, všetky kódy 1–24), preto aj limit nulovej dĺžky platí v mm. Uhly a oblúkovosť lomených čiar sa nemenia, kóty ukážu mm. História vypíše jednotku a násobok. Chýbajúce jednotky, kód 0 a neplatná hodnota = mm bez hlásenia; neznámy kód = mm s hlásením.
   - **Riziko:** niektoré programy uložia výkres kreslený v mm s hlavičkou „palce“. Taký výkres sa zväčší 25,4×; pozná sa to podľa hlásenia a opraví ho MIERKA s faktorom 1/25.4 (= 0.0393700787). Hádanie podľa veľkosti dielca sa nerobí.
+- **DXF import – hlásenie vynechaných entít (2026-12-22):** každá entita sekcie ENTITIES je importovaná alebo vypísaná s typom a počtom v jednej z troch skupín: preskočené (nepodporovaný typ, naklonená rovina, poškodené údaje), nulový rozmer alebo prázdny text, papierový priestor. Ak niečo chýba, posledný riadok uvedie súčet („Entity v súbore: 7 = importované 1 + vynechané 6.“). VERTEX a SEQEND patria k lomenej čiare a ATTRIB k bloku, samostatne sa počítajú len osirelé. Obsah blokov a ďalších rozvrhnutí (sekcia BLOCKS) sa nepočíta – v súbore nie sú entitami výkresu.
 
 ---
 

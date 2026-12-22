@@ -10,7 +10,7 @@ import type { CurveEntity, Entity, EntityId, LayerId } from '../model/entities';
 import type { DocumentSnapshot } from '../model/document';
 import { DEFAULT_LAYER_ID, defaultLayer, type Layer } from '../model/layer';
 import { clearAutosave, readAutosave, writeAutosave, type KeyValueStore } from '../io/autosave';
-import { readDxf } from '../io/dxf/reader';
+import { readDxf, type TypeCounts } from '../io/dxf/reader';
 import { writeDxf } from '../io/dxf/writer';
 import { parseProject, PROJECT_EXTENSION, serializeProject, type ProjectData, type ProjectError } from '../io/project';
 import { entitiesInRect, entityAt, isEditable } from '../model/query';
@@ -432,10 +432,15 @@ export class AppController {
     // An imported drawing is not saved as a project yet.
     this.setFile(stripExtension(file.name), true);
     this.message(sk.messages.imported(file.name, d.snapshot.entities.length));
-    const skipped = Object.entries(d.skipped).map(([type, n]) => `${n}× ${type}`);
-    if (skipped.length) this.message(sk.messages.importSkipped(skipped.join(', ')));
-    if (d.degenerate) this.message(sk.messages.importDegenerate(d.degenerate));
-    if (d.paperSpace) this.message(sk.messages.importPaperSpace(d.paperSpace));
+    const list = (counts: TypeCounts, text: (parts: string) => string) => {
+      const parts = Object.entries(counts).map(([type, n]) => `${n}× ${type}`);
+      if (parts.length) this.message(text(parts.join(', ')));
+    };
+    list(d.skipped, sk.messages.importSkipped);
+    list(d.degenerate, sk.messages.importDegenerate);
+    list(d.paperSpace, sk.messages.importPaperSpace);
+    const imported = d.snapshot.entities.length;
+    if (imported < d.total) this.message(sk.messages.importTotal(d.total, imported, d.total - imported));
     if (d.units) this.message(sk.messages.importUnits(d.units.code, d.units.factor));
     this.message(sk.messages.importUndoHint);
     if (d.snapshot.entities.length) this.zoomExtents();

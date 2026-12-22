@@ -166,7 +166,8 @@ test.describe('DXF', () => {
       '0', 'LWPOLYLINE', '8', 'Obrys', '90', '4', '70', '1', '10', '0', '20', '0', '10', '80', '20', '0',
       '10', '80', '20', '40', '10', '0', '20', '40',
       '0', 'TEXT', '8', '0', '1', 'A', '0', 'TEXT', '8', '0', '1', 'B', '0', 'TEXT', '8', '0', '1', 'C',
-      '0', 'HATCH', '8', '0', '0', 'ENDSEC', '0', 'EOF',
+      '0', 'HATCH', '8', '0', '0', 'LINE', '8', '0', '10', '1', '20', '1', '11', '1', '21', '1',
+      '0', 'VIEWPORT', '8', '0', '67', '1', '0', 'ENDSEC', '0', 'EOF',
     ].join('\r\n');
     const [chooser] = await Promise.all([page.waitForEvent('filechooser'), command(page, 'DXFIN')]);
     await chooser.setFiles({ name: 'plech.dxf', mimeType: 'application/dxf', buffer: Buffer.from(dxf) });
@@ -176,6 +177,9 @@ test.describe('DXF', () => {
     const h = await history(page);
     expect(h).toContain('Importované: plech.dxf (objekty: 1)');
     expect(h).toContain('Preskočené: 3× TEXT, 1× HATCH');
+    expect(h).toContain('Vynechané, lebo majú nulový rozmer alebo prázdny text: 1× LINE');
+    expect(h).toContain('Vynechané z papierového priestoru (rozvrhnutia): 1× VIEWPORT');
+    expect(h).toContain('Entity v súbore: 7 = importované 1 + vynechané 6.');
     await page.keyboard.press('Control+z');
     expect((await state(page)).entities.map((e) => e.kind)).toEqual(['circle']);
   });

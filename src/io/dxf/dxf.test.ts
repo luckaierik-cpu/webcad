@@ -213,10 +213,11 @@ describe('DXF round trip (export → import)', () => {
     const r = readDxf(writeDxf(doc), idSource());
     expect(r.ok).toBe(true);
     if (!r.ok) return;
-    const { snapshot, skipped, units, degenerate } = r.data;
+    const { snapshot, skipped, units, degenerate, total } = r.data;
+    expect(total).toBe(doc.entities.length);
     expect(skipped).toEqual({});
     expect(units).toBeNull();
-    expect(degenerate).toBe(0);
+    expect(degenerate).toEqual({});
     expect(snapshot.entities).toHaveLength(doc.entities.length);
     snapshot.entities.forEach((e, i) => expectSameShape(doc.entities[i]!, e));
     expect(snapshot.layers.map((l) => [l.name, l.color, l.visible, l.locked])).toEqual([
@@ -255,11 +256,12 @@ describe('DXF reader (newer files and edge cases)', () => {
     const r = readDxf(lwDxf(body, '9\n$INSUNITS\n70\n1'), idSource());
     expect(r.ok).toBe(true);
     if (!r.ok) return;
-    const { snapshot, skipped, units, degenerate, paperSpace } = r.data;
+    const { snapshot, skipped, units, degenerate, paperSpace, total } = r.data;
+    expect(total).toBe(7);
     expect(skipped).toEqual({ TEXT: 2, HATCH: 1 });
     expect(units).toEqual({ code: 1, factor: 25.4 });
-    expect(degenerate).toBe(1);
-    expect(paperSpace).toBe(1);
+    expect(degenerate).toEqual({ LINE: 1 });
+    expect(paperSpace).toEqual({ CIRCLE: 1 });
     expect(snapshot.layers.map((l) => [l.name, l.visible])).toEqual([['0', true], ['Steny', false], ['Nova', true]]);
     const pl = snapshot.entities[0]!;
     expect(pl).toMatchObject({ kind: 'polyline', closed: true });
@@ -301,7 +303,7 @@ describe('DXF reader (newer files and edge cases)', () => {
     ] as const;
     expect(got.map((g) => g[0])).toEqual(want.map((g) => g[0]));
     got.forEach((g, i) => [1, 2, 3].forEach((k) => expect(g[k] as number, `text ${i}, value ${k}`).toBeCloseTo(want[i]![k] as number, 9)));
-    expect(r.data.degenerate).toBe(1);
+    expect(r.data.degenerate).toEqual({ TEXT: 1 });
     expect(r.data.skipped).toEqual({ MTEXT: 1 });
   });
 
@@ -329,7 +331,7 @@ describe('DXF reader (newer files and edge cases)', () => {
     for (const [code, factor] of [['1', 25.4], [' 5 ', 10], ['6', 1000], ['2', 304.8], ['13', 0.001]] as const) {
       const { snapshot, units, degenerate, skipped } = readUnits(code);
       expect(units).toEqual({ code: Number(code), factor });
-      expect([degenerate, skipped]).toEqual([0, {}]);
+      expect([degenerate, skipped]).toEqual([{}, {}]);
       snapshot.entities.forEach((e, i) => {
         const want = scaleShape(mm[i]!, vec(0, 0), factor);
         expectSameShape({ ...want, id: '', layerId: '' } as Entity, e);
@@ -378,6 +380,41 @@ describe('DXF reader (newer files and edge cases)', () => {
     const r = readDxf(lwDxf(body), idSource());
     if (!r.ok) throw new Error('read');
     expect(r.data.skipped).toEqual({ POLYLINE: 1, CIRCLE: 1, DIMENSION: 1 });
+  });
+
+  it('every entity is imported or listed with its type: the sum matches the file', () => {
+    const e = (type: string, ...rest: string[]) => ['0', type, '8', '0', ...rest];
+    const body = [
+      ...e('LINE', '10', '0', '20', '0', '11', '5', '21', '0'),
+      ...e('LINE', '10', '1', '20', '1', '11', '1', '21', '1'), // zero length
+      ...e('LINE', '10', '1', '20', '1'), // damaged: no end point
+      ...e('POLYLINE', '66', '1', '70', '0'), ...e('VERTEX', '10', '0', '20', '0'), ...e('VERTEX', '10', '1', '20', '0'), ...e('SEQEND'),
+      ...e('POLYLINE', '66', '1', '70', '8'), ...e('VERTEX', '10', '0', '20', '0'), ...e('SEQEND'), // 3D
+      ...e('POLYLINE', '66', '1', '70', '0'), ...e('SEQEND'), // no vertices
+      ...e('VERTEX', '10', '0', '20', '0'), ...e('SEQEND'), // belong to nothing
+      ...e('INSERT', '2', 'BLOK', '66', '1'), ...e('ATTRIB', '1', 'a'), ...e('ATTRIB', '1', 'b'), ...e('SEQEND'),
+      ...e('INSERT', '2', 'BLOK'), ...e('ATTRIB', '1', 'c'), // attributes not announced by group 66
+      ...e('SPLINE'), ...e('ELLIPSE'), ...e('SPLINE'), ...e('acad_proxy_entity'),
+      ...e('VIEWPORT', '67', '1'),
+      ...e('LINE', '67', '1', '10', '0', '20', '0', '11', '5', '21', '0'),
+      ...e('POLYLINE', '66', '1', '67', '1'), ...e('VERTEX', '67', '1', '10', '0', '20', '0'), ...e('SEQEND', '67', '1'),
+    ].join('\n');
+    const r = readDxf(lwDxf(body), idSource());
+    if (!r.ok) throw new Error('read');
+    const { snapshot, skipped, degenerate, paperSpace, total } = r.data;
+    expect(snapshot.entities.map((x) => x.kind)).toEqual(['line', 'polyline']);
+    expect(degenerate).toEqual({ LINE: 1, POLYLINE: 1 });
+    expect(skipped).toEqual({ LINE: 1, POLYLINE: 1, VERTEX: 1, SEQEND: 1, INSERT: 2, ATTRIB: 1, SPLINE: 2, ELLIPSE: 1, ACAD_PROXY_ENTITY: 1 });
+    expect(paperSpace).toEqual({ VIEWPORT: 1, LINE: 1, POLYLINE: 1 });
+    expect(total).toBe(18);
+    const sum = [skipped, degenerate, paperSpace].flatMap((x) => Object.values(x)).reduce((a, b) => a + b, snapshot.entities.length);
+    expect(sum).toBe(total);
+  });
+
+  it('an empty ENTITIES section: nothing imported, nothing listed', () => {
+    const r = readDxf(lwDxf(''), idSource());
+    if (!r.ok) throw new Error('read');
+    expect(r.data).toMatchObject({ total: 0, skipped: {}, degenerate: {}, paperSpace: {} });
   });
 
   it('reports binary, malformed and section-less files', () => {
