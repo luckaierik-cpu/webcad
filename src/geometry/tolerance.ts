@@ -12,3 +12,5 @@ export const EPS_REL = 1e-12;
 export const EPS_PARAM = 1e-12;
 /** Angular tolerance for direction decisions that must ignore rounding noise (text readability). */
 export const EPS_DIR = 1e-9;
+/** Bulges smaller than this use the leading term of the segment area (the exact formula loses digits). */
+export const EPS_BULGE = 1e-4;
