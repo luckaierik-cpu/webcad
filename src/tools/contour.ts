@@ -1,5 +1,6 @@
 import { chainToPolyline, type ChainLink } from '../geometry/chain';
-import { contourArea, contourContains, contourDirection, findContours, roleAtDepth, type ContourRole, type ContourShape } from '../geometry/contour';
+import { checkContours } from '../geometry/check';
+import { analyzeContours, contourArea, contourContains, contourDirection, findContours, roleAtDepth, type ContourRole, type ContourShape } from '../geometry/contour';
 import { findHoles } from '../geometry/holes';
 import { isCurve } from '../geometry/shapes';
 import { traceLoop } from '../geometry/trace';
@@ -119,5 +120,41 @@ export const holesTool: ToolDef = {
       ctx.message(sk.messages.holesSelected(selected.size));
     }
     ctx.select([...selected]);
+  },
+};
+
+/** Problems written out one by one; the drawing marks all of them. */
+const LISTED_PROBLEMS = 10;
+
+/** Checks the drawing once: marks the problems and writes them to the history. */
+function reportCheck(ctx: ToolContext, curves: readonly CurveEntity[]): void {
+  const tol = ctx.vars.contourTol;
+  const { problems, contours, open } = checkContours(curves, tol);
+  const roles = analyzeContours(contours, tol).map((c) => c.role);
+  const count = (role: ContourRole) => roles.filter((r) => r === role).length;
+  ctx.message(sk.messages.checkContours(contours.length, count('outline'), count('pocket'), count('island'), open));
+  ctx.mark(problems);
+  if (!problems.length) return ctx.message(sk.messages.checkClean(tol));
+  for (const p of problems.slice(0, LISTED_PROBLEMS)) {
+    const size = p.size === undefined ? null : shown(p.size, 4);
+    ctx.message(sk.messages.checkProblem(sk.problems[p.kind], size, shown(p.point.x, 3), shown(p.point.y, 3)));
+  }
+  if (problems.length > LISTED_PROBLEMS) ctx.message(sk.messages.checkMore(problems.length - LISTED_PROBLEMS));
+  ctx.message(sk.messages.checkFound(problems.length));
+}
+
+export const checkTool: ToolDef = {
+  id: 'check',
+  names: ['KONTROLA', 'CHECK'],
+  label: sk.tools.check,
+  async run(ctx) {
+    const curves = contourCurves(ctx);
+    if (!curves.length) return ctx.message(sk.messages.checkNothing);
+    for (;;) {
+      reportCheck(ctx, curves);
+      const r = await ctx.getChoice({ prompt: sk.prompts.checkDone, options: [OPT_TOLERANCE] });
+      if (r.type === 'enter') return;
+      ctx.vars.contourTol = await askTolerance(ctx, sk.prompts.contourTolerance, ctx.vars.contourTol);
+    }
   },
 };

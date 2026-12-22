@@ -34,7 +34,7 @@ Hotovo, keď: dodané DXF sedia s kontrolou cez ezdxf na ±0,01 mm. Riziko: SPLI
 - [x] **Rozbor kontúr** – smer, plocha, vnorenie obrys / kapsa / ostrov.
 - [x] **KONTURA (CONTOUR)** – ťuknutie na hranu vyberie celú slučku; pri vetvení sa opýta.
 - [x] **Diery** (DIERY / HOLES) – kružnice zoskupené podľa priemeru.
-- [ ] **Kontrola** – medzery a samopretnutia s vyznačením miesta na výkrese.
+- [x] **Kontrola** (KONTROLA / CHECK) – medzery a samopretnutia s vyznačením miesta na výkrese.
 
 Hotovo, keď: v ukážkovom dielci nájde 1 obrys, 4× Ø12, Ø40 a drážku; medzeru 0,005 mm spojí, 0,5 mm ohlási a ukáže. Riziko: takmer dotýkajúce sa čiary z cudzích DXF.
 

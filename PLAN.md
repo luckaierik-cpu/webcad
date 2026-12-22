@@ -386,7 +386,7 @@ Správanie, ktoré PLAN.md neurčoval presne; zvolené podľa AutoCAD-u, prípad
 
 - **Príčina:** telefón používateľa má šírku 384 CSS px (nie 412) → pravý stĺpec 3-riadkového panela bol orezaný (Znovu, Zaobliť, DXF ↑). Kóty mali text 2,5 mm → pri zobrazení celého dielca ~4 px (nečitateľné), šípky ~4 px.
 - **Ribbon v štýle AutoCAD:** riadok kariet **Kresliť | Upraviť | Kóty | Súbor** + pevné tlačidlá Späť, Znovu, Vrstvy, Rozsah (zobrazia sa, koľko sa zmestí, zľava; menu ⋯ ich má vždy). Pod ním **jeden riadok** tlačidiel aktívnej karty (každé ≥ 44 px); čo sa nezmestí, je za tlačidlom ⋯ na konci riadku (vyskakovací panel; na šírku má toľko stĺpcov, aby nebol vyšší než okno). Karta sa prepne podľa spusteného príkazu (tlačidlo, alias v príkazovom riadku, Enter-opakovanie, okamžité príkazy ako DXFEXPORT); ručne zvolená karta platí do ďalšieho príkazu.
-- **Výpočet z veľkosti okna:** `planRibbon` (`src/ui/ribbonLayout.ts`) z aktuálnej šírky (na výšku) alebo výšky (na šírku), meranej ResizeObserverom; žiadna pevná šírka zariadenia. Príklad karty Upraviť (od DIERY 16 nástrojov): 412 px → 8 + ⋯, 384 px → 7 + ⋯, 360 px → 7 + ⋯ (predtým 9 nástrojov: 412 px → 9).
+- **Výpočet z veľkosti okna:** `planRibbon` (`src/ui/ribbonLayout.ts`) z aktuálnej šírky (na výšku) alebo výšky (na šírku), meranej ResizeObserverom; žiadna pevná šírka zariadenia. Príklad karty Upraviť (od KONTROLA 17 nástrojov): 412 px → 8 + ⋯, 384 px → 7 + ⋯, 360 px → 7 + ⋯ (predtým 9 nástrojov: 412 px → 9).
 - **Na šírku (telefón, výška ≤ 600 px):** ribbon je zvislá lišta vľavo – stĺpec kariet + pevných tlačidiel a stĺpec nástrojov aktívnej karty; príkazový panel a klávesnica vpravo. Menu ⋯ sa na šírku otvára cez celé okno v dvoch stĺpcoch; ťuknutie mimo menu ho zavrie.
 - **Klávesnica:** prepínač ⌨ v stavovom riadku ju skryje, plátno sa zväčší; Esc a Enter ostanú pri príkazovom riadku (44 px).
 - **Kóty:** na obrazovke text 13 px, šípka 9 px, odsadenia pomocných čiar 2/4 px, medzera textu 3 px – rovnaké pri každom zoome (`screenDimStyle`). DXF, výber a rozsah ostávajú v mm (ISO-25: 2,5 mm). Desatinná čiarka podľa STN bez zmeny. **Dôsledok:** pri silnom oddialení sa texty kót môžu prekrývať (sú väčšie ako v mm mierke výkresu).
@@ -429,6 +429,14 @@ Správanie, ktoré PLAN.md neurčoval presne; zvolené podľa AutoCAD-u, prípad
 - **DIERY / HOLES (2026-12-22):** karta **Upraviť**. Vypíše počty podľa priemeru („Diery: 5 (4× Ø12, 1× Ø40)“) a pre každý priemer ukáže tlačidlo; ťuk naň (alebo napísaný priemer) vyberie celú skupinu, **Všetky (V)** všetky. Enter ukončí príkaz a diery ostanú vybrané.
   - Diera = kružnica. Kružnica, ktorá obsahuje iné kontúry a sama v žiadnej neleží, je obrys okrúhleho dielca a neráta sa. Súosé kružnice (zahĺbenie) sú dve diery. Kruhový výstupok vo vnútri kapsy sa od diery z výkresu odlíšiť nedá – vypíše sa tiež.
   - Priemery s rozdielom do 0,001 mm (napr. po prepočte z palcov) sú jedna skupina. Kružnica nakreslená dvakrát sa ráta raz. Diery z dvoch oblúkov sa nerozpoznajú.
+- **KONTROLA / CHECK (2026-12-22):** karta **Upraviť**. Prejde všetky čiary na viditeľných a odomknutých vrstvách, vypíše počet kontúr (obrysy, kapsy a diery, ostrovy) a každý problém vyznačí krúžkom na výkrese a vypíše so súradnicami (najviac 10, zvyšok ako počet). Výkres nemení. Hľadá:
+  - **medzery** – dva voľné konce ďalej než tolerancia, najviac 1 mm od seba (s veľkosťou medzery); vzdialenejšie konce sú **voľné konce**,
+  - **vetvenia** – v jednom bode sa stretávajú viac ako dva konce,
+  - **pretnutia a dotyky** – kontúra sama so sebou alebo dve uzavreté kontúry navzájom. Kríženie s neuzavretou čiarou (napr. os) sa nehlási, ohlásia sa jej voľné konce,
+  - **čiary na sebe** – duplicity a čiastočné prekrytie.
+  - *Tolerancia (T)* je spoločná s príkazom KONTURA (predvolene 0,01 mm); po zmene sa kontrola zopakuje. Medzera 0,005 mm sa teda berie ako spojená, 0,5 mm sa ohlási a ukáže.
+  - Kontúra prerušená medzerou alebo vetvením sa na pretnutia kontroluje len po jednotlivých častiach; po oprave treba kontrolu zopakovať.
+  - Pomocné čiary a osi, ktoré nemajú prekážať, treba dať na skrytú alebo zamknutú vrstvu.
 - **Značky na výkrese (2026-12-22):** krúžky s pevnou veľkosťou na obrazovke, ktorými príkazy ukazujú miesto problému. Ak niektorá nie je vo výreze, zobrazí sa celý výkres. Ostanú aj po skončení príkazu; zmaže ich Esc, zmena výkresu alebo ďalší príkaz (okrem ZOOM). Neukladajú sa ani neexportujú.
 
 ---

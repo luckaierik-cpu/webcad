@@ -192,3 +192,51 @@ describe('DIERY / HOLES (scripted)', () => {
     expect(u.runner.activeTool).toBeNull();
   });
 });
+
+describe('KONTROLA / CHECK (scripted)', () => {
+  it('sample part: 1 outline and 6 pockets, no problems, nothing changed', async () => {
+    for (const name of ['KONTROLA', 'CHECK']) {
+      const t = setup();
+      t.undoStack.execute(new AddEntities([...sampleEntities()], 'x'));
+      const before = t.entities();
+      await t.type(name);
+      expect(t.messages.slice(-2)).toEqual([
+        'Uzavreté kontúry: 7 (obrysy: 1, kapsy a diery: 6, ostrovy: 0), neuzavreté: 0.',
+        'Bez chýb: žiadne medzery nad 0.01 mm, vetvenia ani pretnutia.',
+      ]);
+      expect(t.marks()).toEqual([]);
+      await t.type('');
+      expect(t.runner.activeTool).toBeNull();
+      expect(t.entities()).toEqual(before);
+    }
+  });
+
+  it('0.005 mm passes, 0.5 mm is reported and marked; the tolerance checks again; the marks stay', async () => {
+    const t = setup();
+    await t.type('CIARA', '0,0', '10,0', '', 'CIARA', '10,0.5', '10,10', '0,0.005', '', 'KONTROLA');
+    expect(t.messages.slice(-3)).toEqual([
+      'Uzavreté kontúry: 0 (obrysy: 0, kapsy a diery: 0, ostrovy: 0), neuzavreté: 1.',
+      'Medzera 0.5 mm v bode 10, 0.25',
+      sk.messages.checkFound(1),
+    ]);
+    expect(t.marks()).toMatchObject([{ kind: 'gap', point: { x: 10, y: 0.25 } }]);
+    await t.type('T', '0.5');
+    expect(t.messages.at(-1)).toBe(sk.messages.checkClean(0.5));
+    expect(t.marks()).toEqual([]);
+    await t.type('T', '0', '');
+    expect(t.marks()).toHaveLength(2);
+    expect(t.runner.activeTool).toBeNull();
+  });
+
+  it('long lists are shortened; nothing to check', async () => {
+    const t = setup();
+    for (let i = 0; i < 6; i++) await t.type('CIARA', `0,${i * 5}`, `10,${i * 5}`, '');
+    await t.type('KONTROLA');
+    expect(t.marks()).toHaveLength(12);
+    expect(t.messages.slice(-2)).toEqual([sk.messages.checkMore(2), sk.messages.checkFound(12)]);
+    const u = setup();
+    await u.type('DT', '0,0', '', '', 'A', 'KONTROLA');
+    expect(u.messages.at(-1)).toBe(sk.messages.checkNothing);
+    expect(u.runner.activeTool).toBeNull();
+  });
+});

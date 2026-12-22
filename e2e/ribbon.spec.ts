@@ -158,6 +158,8 @@ test.describe('behaviour (412×915)', () => {
       ['KONTURA', 'modify'],
       ['KRUZNICA', 'draw'],
       ['DIERY', 'modify'],
+      ['KRUZNICA', 'draw'],
+      ['KONTROLA', 'modify'],
       ['TEXT', 'draw'],
       ['KRUZNICA', 'draw'],
       ['ODSAD', 'modify'],

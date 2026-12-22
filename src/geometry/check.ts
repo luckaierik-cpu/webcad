@@ -1,6 +1,6 @@
 import { ccwSweep, isAngleInCcwRange, TAU } from './angle';
 import { pointOnCircle } from './arc';
-import { bboxExpand, bboxOfPrimitive, type BBox } from './bbox';
+import { bboxExpand, bboxOfPrimitive, bboxOfShape, type BBox } from './bbox';
 import { chainShapes, chainToPolyline, shapeLength, type Chain } from './chain';
 import { shapeEnds } from './curve';
 import { dedupePoints, intersectPrimitives } from './intersect';
@@ -74,14 +74,14 @@ function forNearPairs(pieces: readonly Piece[], visit: (a: Piece, b: Piece) => v
 }
 
 /** Ends of the open chains, paired into gaps when another end is close, otherwise loose. */
-function looseEnds(shapes: readonly Shape[], open: readonly Chain[], branches: readonly Vec2[], tol: number): Problem[] {
+function looseEnds(shapes: readonly Shape[], open: readonly Chain[], isBranch: (p: Vec2) => boolean, tol: number): Problem[] {
   const ends = open.flatMap((c, chain): { p: Vec2; chain: number }[] => {
     const [first, last] = [c.links[0]!, c.links[c.links.length - 1]!];
     const a = shapeEnds(shapes[first.index]!);
     const b = shapeEnds(shapes[last.index]!);
     return a && b ? [{ p: a[first.reversed ? 1 : 0], chain }, { p: b[last.reversed ? 0 : 1], chain }] : [];
   });
-  const free = ends.filter((e) => !branches.some((b) => distance(b, e.p) <= 2 * tol + EPS_POINT));
+  const free = ends.filter((e) => !isBranch(e.p));
   const lengths = open.map((c) => c.links.reduce((sum, l) => sum + shapeLength(shapes[l.index]!), 0));
   const limit = Math.max(MAX_GAP, tol);
   const byX = free.map((_, i) => i).sort((i, j) => free[i]!.p.x - free[j]!.p.x);
@@ -119,22 +119,28 @@ export function checkContours(shapes: readonly Shape[], tol: number = EPS_POINT)
   const middle = (s: Shape): Vec2 => overlapPoint(primitivesOf(s)[0]!, primitivesOf(s)[0]!) ?? shapeEnds(s)?.[0] ?? { x: 0, y: 0 };
   // Copies are reported once and left out, or every one of their ends would be a branch.
   const unique: Shape[] = [];
+  /** Shapes by the corner of their box, in cells of 1 mm: copies are in the same or the next cell. */
   const byBox = new Map<string, Shape[]>();
   for (const s of shapes) {
     const prims = primitivesOf(s);
     if (!prims.length) continue;
-    const key = String(Math.round(shapeLength(s)));
-    const near = [-1, 0, 1].flatMap((d) => byBox.get(String(Number(key) + d)) ?? []);
+    const { minX, minY } = bboxOfShape(s);
+    const cell = (dx: number, dy: number) => `${Math.floor(minX) + dx},${Math.floor(minY) + dy}`;
+    const key = cell(0, 0);
+    const near = [-1, 0, 1].flatMap((dx) => [-1, 0, 1].flatMap((dy) => byBox.get(cell(dx, dy)) ?? []));
     if (near.some((o) => sameCurve(o, s))) {
       overlaps.push(middle(s));
       continue;
     }
     unique.push(s);
-    byBox.set(key, [...(byBox.get(key) ?? []), s]);
+    const list = byBox.get(key);
+    if (list) list.push(s);
+    else byBox.set(key, [s]);
   }
 
   const { chains, branches } = chainShapes(unique, tol);
   // Gaps within the tolerance are closed here, so joints are exact.
+  const isBranch = (p: Vec2) => branches.some((b) => distance(b, p) <= 2 * gap + EPS_POINT);
   const curves = chains.map((c): ContourShape => {
     const only = unique[c.links[0]!.index]!;
     return only.kind === 'circle' ? only : chainToPolyline(unique, c);
@@ -167,9 +173,9 @@ export function checkContours(shapes: readonly Shape[], tol: number = EPS_POINT)
   });
 
   const problems: Problem[] = [
-    ...looseEnds(unique, chains.filter((c) => !c.closed), branches, gap),
+    ...looseEnds(unique, chains.filter((c) => !c.closed), isBranch, gap),
     ...branches.map((point): Problem => ({ kind: 'branch', point })),
-    ...dedupePoints(crossings, gap).map((point): Problem => ({ kind: 'crossing', point })),
+    ...dedupePoints(crossings.filter((p) => !isBranch(p)), gap).map((point): Problem => ({ kind: 'crossing', point })),
     ...dedupePoints(overlaps, gap).map((point): Problem => ({ kind: 'overlap', point })),
   ];
   return { problems, contours: curves.filter((_, i) => chains[i]!.closed), open: chains.filter((c) => !c.closed).length };

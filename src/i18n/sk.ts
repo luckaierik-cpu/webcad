@@ -10,6 +10,15 @@ const dxfUnitNames: Readonly<Record<number, string>> = {
 const contourRoles = { outline: 'obrys', pocket: 'kapsa', island: 'ostrov' } as const;
 const contourDirections = { ccw: 'proti smeru hodín', cw: 'v smere hodín' } as const;
 
+/** Problems found by KONTROLA. */
+const problems = {
+  gap: 'Medzera',
+  end: 'Voľný koniec',
+  branch: 'Vetvenie',
+  crossing: 'Pretnutie alebo dotyk',
+  overlap: 'Čiary na sebe',
+} as const;
+
 export const sk = {
   appName: 'WebCAD',
   tools: {
@@ -41,6 +50,7 @@ export const sk = {
     editText: 'Upraviť text',
     contour: 'Vybrať kontúru',
     holes: 'Diery podľa priemeru',
+    check: 'Kontrola kontúr',
     layers: 'Vrstvy',
     dimLinear: 'Kóta lineárna',
     dimAligned: 'Kóta zarovnaná',
@@ -79,6 +89,7 @@ export const sk = {
     editText: 'Upr. text',
     contour: 'Kontúra',
     holes: 'Diery',
+    check: 'Kontrola',
     layers: 'Vrstvy',
     dimLinear: 'Lineárna',
     dimAligned: 'Zarovn.',
@@ -185,12 +196,14 @@ export const sk = {
     textAngle: (def: number) => `Uhol textu (°) <${def}>`,
     textContent: 'Obsah textu',
     holesPick: 'Vyberte priemer (Enter = koniec)',
+    checkDone: 'Kontrola hotová (Enter = koniec)',
     contourPick: 'Ťuknite na hranu kontúry (Enter = koniec)',
     contourBranch: (n: number) => `Vetvenie, možnosti: ${n}. Ťuknite na hranu, ktorou kontúra pokračuje (Enter = vynechať):`,
     contourTolerance: (v: number) => `Tolerancia – najväčšia medzera v kontúre <${v}>`,
     editTextSelect: 'Vyberte text na úpravu (Enter = koniec):',
     editTextContent: 'Obsah textu (Enter = potvrdiť)',
   },
+  problems,
   contourRoles,
   contourDirections,
   options: {
@@ -269,6 +282,14 @@ export const sk = {
     noHoles: 'Vo výkrese nie sú diery (kružnice na viditeľných a odomknutých vrstvách).',
     holesFound: (n: number, parts: string) => `Diery: ${n} (${parts}).`,
     holesSelected: (n: number) => `Vybraté diery: ${n}.`,
+    checkNothing: 'Nie je čo kontrolovať (žiadne čiary na viditeľných a odomknutých vrstvách).',
+    checkContours: (n: number, outlines: number, pockets: number, islands: number, open: number) =>
+      `Uzavreté kontúry: ${n} (obrysy: ${outlines}, kapsy a diery: ${pockets}, ostrovy: ${islands}), neuzavreté: ${open}.`,
+    checkClean: (tol: number) => `Bez chýb: žiadne medzery nad ${tol} mm, vetvenia ani pretnutia.`,
+    checkProblem: (what: string, size: string | null, x: string, y: string) =>
+      `${what}${size === null ? '' : ` ${size} mm`} v bode ${x}, ${y}`,
+    checkMore: (n: number) => `… a ďalšie: ${n}.`,
+    checkFound: (n: number) => `Nájdené problémy: ${n}. Miesta sú vyznačené na výkrese (Esc značky zmaže).`,
     contourSkipped: 'Kontúra vynechaná.',
     contoursSelected: (contours: number, objects: number) => `Vybraté kontúry: ${contours} (objekty: ${objects}).`,
     joinNothing: 'Nič sa nespojilo – objekty na seba nenadväzujú koncovými bodmi.',

@@ -85,3 +85,19 @@ test('Diery: the button of a diameter selects the group', async ({ page }) => {
   await page.locator('[data-key="enter"]').tap();
   expect((await state(page)).selection).toHaveLength(4);
 });
+
+test('Kontrola: the gap is marked; joined with the tolerance the drawing is clean', async ({ page }) => {
+  await draw(page, 'CIARA', '0,0', '40,0', '', 'CIARA', '40,0.5', '40,30', '0,0', '', 'KRUZNICA', '30,10', '4', 'KRUZNICA', '34,10', '3', 'ZOOM', 'R');
+  await tapTool(page, 'check');
+  expect(await history(page)).toContain('Medzera 0.5 mm v bode 40, 0.25');
+  expect((await state(page)).marks.map((m) => m.kind).sort()).toEqual(['crossing', 'crossing', 'gap']);
+  if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
+  await page.locator('[data-option="tolerance"]').tap();
+  await keypad(page, '0.5');
+  // Closed now: only the two crossing holes are left.
+  expect((await state(page)).marks.map((m) => m.kind)).toEqual(['crossing', 'crossing']);
+  await page.locator('[data-key="enter"]').tap();
+  expect((await state(page)).marks).toHaveLength(2);
+  await page.locator('[data-key="esc"]').tap();
+  expect((await state(page)).marks).toHaveLength(0);
+});

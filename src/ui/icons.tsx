@@ -51,6 +51,13 @@ export const icons: Record<string, ReactElement> = {
       <circle cx="17" cy="17" r="3" />
     </svg>
   ),
+  check: (
+    <svg viewBox="0 0 24 24" {...P}>
+      <path d="M4 14V4h16v16H10" />
+      <circle cx="4" cy="20" r="2.5" />
+      <path d="M8.5 11.5l3 3 5-6" />
+    </svg>
+  ),
   editText: (
     <svg viewBox="0 0 24 24" {...P}>
       <path d="M3 7V4h11v3M8.5 4v13M6.5 17h4" />
