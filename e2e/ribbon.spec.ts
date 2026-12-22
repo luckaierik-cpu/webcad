@@ -154,6 +154,8 @@ test.describe('behaviour (412×915)', () => {
       ['POLE', 'modify'],
       ['SPOJ', 'modify'],
       ['UPRAVTEXT', 'modify'],
+      ['KRUZNICA', 'draw'],
+      ['KONTURA', 'modify'],
       ['TEXT', 'draw'],
       ['KRUZNICA', 'draw'],
       ['ODSAD', 'modify'],

@@ -36,6 +36,13 @@ export const icons: Record<string, ReactElement> = {
       <path d="M5 8V5h14v3M12 5v14M9 19h6" />
     </svg>
   ),
+  contour: (
+    <svg viewBox="0 0 24 24" {...P}>
+      <path d="M4 8a4 4 0 0 1 4-4h8a4 4 0 0 1 4 4v5" />
+      <path d="M4 8v8a4 4 0 0 0 4 4h4" strokeDasharray="3 3" />
+      <path d="M14 14l7 3-3 1-1 3z" />
+    </svg>
+  ),
   editText: (
     <svg viewBox="0 0 24 24" {...P}>
       <path d="M3 7V4h11v3M8.5 4v13M6.5 17h4" />

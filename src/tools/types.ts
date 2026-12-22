@@ -1,4 +1,5 @@
 import type { AnyShape } from '../geometry/shapes';
+import type { Mark } from '../geometry/mark';
 import type { Vec2 } from '../geometry/vec';
 import type { DocCommand } from '../commands/command';
 import type { ReadonlyDocument } from '../model/document';
@@ -107,6 +108,8 @@ export interface ToolVars {
   textAngle: number;
   /** Largest gap SPOJ closes (mm); 0 = the ends must meet. */
   joinTol: number;
+  /** Largest gap bridged when following contours (mm). */
+  contourTol: number;
 }
 
 /** Settings at start (AutoCAD metric template: text height 2.5). */
@@ -116,6 +119,7 @@ export const defaultToolVars = (): ToolVars => ({
   textHeight: 2.5,
   textAngle: 0,
   joinTol: 0,
+  contourTol: 0.01,
 });
 
 export interface PointRequest {
@@ -160,6 +164,13 @@ export interface ToolContext {
   getChoice(req: ChoiceRequest): Promise<ChoiceResult>;
   /** Highlights entities while the tool works on them (cleared when the tool ends). */
   highlight(ids: readonly EntityId[]): void;
+  /**
+   * Marks places in the drawing (all visible: the view zooms out when needed). They stay after the tool
+   * ends, until Esc, a change of the drawing or the next command.
+   */
+  mark(marks: readonly Mark[]): void;
+  /** Objects that stay selected after the tool ends, for the next command. */
+  select(ids: readonly EntityId[]): void;
   readonly vars: ToolVars;
   execute(cmd: DocCommand): void;
   /** Undoes the most recent document command; false if nothing to undo. */
@@ -184,5 +195,7 @@ export interface ToolDef {
   /** Accepted command names: Slovak full name, English name, short alias. */
   readonly names: readonly string[];
   readonly label: string;
+  /** Marks of the previous command stay (view commands). */
+  readonly keepsMarks?: boolean;
   run(ctx: ToolContext): Promise<void>;
 }

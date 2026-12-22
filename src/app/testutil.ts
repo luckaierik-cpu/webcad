@@ -1,9 +1,12 @@
+import type { Mark } from '../geometry/mark';
 import { vec } from '../geometry/vec';
 import { UndoStack } from '../commands/undoStack';
 import { CadDocument } from '../model/document';
 import type { Entity, EntityId } from '../model/entities';
 import type { InstantCommand } from '../tools/registry';
 import { defaultToolVars } from '../tools/types';
+import { parseProject } from '../io/project';
+import sampleProject from './samples/ukazkovy-dielec.webcad.json?raw';
 import { ToolRunner } from './toolRunner';
 
 export const tick = () => new Promise((r) => setTimeout(r, 0));
@@ -19,6 +22,7 @@ export function setup() {
   /** Selection set: tests put ids here to simulate picks / pre-selection. */
   const selection = { pre: [] as EntityId[], current: [] as EntityId[] };
   let highlighted: readonly EntityId[] = [];
+  let marks: readonly Mark[] = [];
   const runner = new ToolRunner({
     doc,
     undoStack,
@@ -38,6 +42,12 @@ export function setup() {
     },
     setHighlight: (ids) => {
       highlighted = ids;
+    },
+    setMarks: (m) => {
+      marks = m;
+    },
+    select: (ids) => {
+      selection.pre = [...ids];
     },
   });
   /** Submits each input and lets the tool advance. */
@@ -66,5 +76,13 @@ export function setup() {
     selection,
     pickEntity,
     highlighted: () => highlighted,
+    marks: () => marks,
   };
+}
+
+/** Entities of the bundled sample part. */
+export function sampleEntities(): readonly Entity[] {
+  const r = parseProject(sampleProject);
+  if (!r.ok) throw new Error('The sample project is not valid');
+  return r.data.snapshot.entities;
 }

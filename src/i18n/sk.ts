@@ -7,6 +7,9 @@ const dxfUnitNames: Readonly<Record<number, string>> = {
   23: 'yardy (USA)', 24: 'míle (USA)',
 };
 
+const contourRoles = { outline: 'obrys', pocket: 'kapsa', island: 'ostrov' } as const;
+const contourDirections = { ccw: 'proti smeru hodín', cw: 'v smere hodín' } as const;
+
 export const sk = {
   appName: 'WebCAD',
   tools: {
@@ -36,6 +39,7 @@ export const sk = {
     join: 'Spojiť',
     text: 'Text',
     editText: 'Upraviť text',
+    contour: 'Vybrať kontúru',
     layers: 'Vrstvy',
     dimLinear: 'Kóta lineárna',
     dimAligned: 'Kóta zarovnaná',
@@ -72,6 +76,7 @@ export const sk = {
     join: 'Spojiť',
     text: 'Text',
     editText: 'Upr. text',
+    contour: 'Kontúra',
     layers: 'Vrstvy',
     dimLinear: 'Lineárna',
     dimAligned: 'Zarovn.',
@@ -177,9 +182,14 @@ export const sk = {
     textHeight: (def: number) => `Výška textu (mm) <${def}>`,
     textAngle: (def: number) => `Uhol textu (°) <${def}>`,
     textContent: 'Obsah textu',
+    contourPick: 'Ťuknite na hranu kontúry (Enter = koniec)',
+    contourBranch: (n: number) => `Vetvenie, možnosti: ${n}. Ťuknite na hranu, ktorou kontúra pokračuje (Enter = vynechať):`,
+    contourTolerance: (v: number) => `Tolerancia – najväčšia medzera v kontúre <${v}>`,
     editTextSelect: 'Vyberte text na úpravu (Enter = koniec):',
     editTextContent: 'Obsah textu (Enter = potvrdiť)',
   },
+  contourRoles,
+  contourDirections,
   options: {
     tolerance: 'Tolerancia',
     undo: 'Späť',
@@ -247,6 +257,12 @@ export const sk = {
       `Spojené objekty: ${objects}, vzniknuté lomené čiary: ${chains}${closed ? ` (z toho uzavreté: ${closed})` : ''}`,
     invalidTolerance: 'Tolerancia nemôže byť záporná.',
     usedTolerance: (v: number) => `Tolerancia medzery: ${v} mm.`,
+    contourFound: (role: string, area: string, objects: number, direction: string | null) =>
+      `Kontúra: ${role}, plocha ${area} mm², objekty: ${objects}${direction ? `, smer: ${direction}` : ''}.`,
+    contourOpen: (x: string, y: string, nearest: string | null) =>
+      `Kontúra nie je uzavretá: v bode ${x}, ${y} nič nenadväzuje${nearest === null ? '' : ` (najbližší koniec je ${nearest} mm ďaleko)`}. Miesto je vyznačené.`,
+    contourSkipped: 'Kontúra vynechaná.',
+    contoursSelected: (contours: number, objects: number) => `Vybraté kontúry: ${contours} (objekty: ${objects}).`,
     joinNothing: 'Nič sa nespojilo – objekty na seba nenadväzujú koncovými bodmi.',
     joinSeparate: (n: number) => `Nespojené objekty: ${n} (nenadväzujú koncovým bodom na iný vybraný objekt).`,
     joinBranch: (n: number) => `Vetvenie: ${n}× sa v jednom bode stretávajú viac ako dva konce – tam sa nespája.`,

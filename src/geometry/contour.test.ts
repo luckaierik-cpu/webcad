@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { analyzeContours, contourArea, contourContains, contourDirection, findContours, locateInContour, type ContourShape } from './contour';
+import { analyzeContours, contourArea, contourContains, contourDirection, findContours, locateInContour, roleAtDepth, type ContourShape } from './contour';
 import { circleShape, arcShape, lineShape, polylineShape, type PolylineShape } from './shapes';
 import { vec, type Vec2 } from './vec';
 
@@ -154,6 +154,10 @@ describe('nesting', () => {
   it('inside the bounding box but outside the contour', () => {
     const L = poly([0, 0], [30, 0], [30, 10], [10, 10], [10, 30], [0, 30]);
     expect(contourContains(L, circleShape(vec(20, 20), 3))).toBe(false);
+  });
+
+  it('role by depth', () => {
+    expect([0, 1, 2, 3, 4].map(roleAtDepth)).toEqual(['outline', 'pocket', 'island', 'pocket', 'island']);
   });
 
   it('identical contours do not contain each other; none, no result', () => {

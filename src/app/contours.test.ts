@@ -1,17 +1,7 @@
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { analyzeContours, findContours } from '../geometry/contour';
 import { isCurve } from '../geometry/shapes';
-import { parseProject } from '../io/project';
-
-const sample = readFileSync(new URL('./samples/ukazkovy-dielec.webcad.json', import.meta.url), 'utf8');
-
-/** Entities of the bundled sample part. */
-export function sampleEntities() {
-  const r = parseProject(sample);
-  if (!r.ok) throw new Error('sample');
-  return r.data.snapshot.entities;
-}
+import { sampleEntities } from './testutil';
 
 describe('contours of the sample part', () => {
   it('1 outline, 4× Ø12, Ø40 and the slot; dimensions are ignored', () => {

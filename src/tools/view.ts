@@ -6,6 +6,7 @@ import type { ToolDef } from './types';
 
 export const zoomTool: ToolDef = {
   id: 'zoom',
+  keepsMarks: true,
   names: ['ZOOM', 'Z'],
   label: sk.tools.zoom,
   async run(ctx) {

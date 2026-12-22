@@ -1,5 +1,6 @@
 import { bboxIntersects, bboxOfShape } from '../geometry/bbox';
 import { dimensionGeometry, screenDimStyle, type DimGeometry } from '../geometry/dimension';
+import type { Mark } from '../geometry/mark';
 import { primitivesOf } from '../geometry/primitives';
 import type { AnyShape, Primitive, TextShape } from '../geometry/shapes';
 import { textLength } from '../geometry/text';
@@ -42,6 +43,8 @@ export interface FrameState {
   /** Entity under the cursor while selecting (drawn thicker). */
   readonly hover: EntityId | null;
   readonly selectionRect: SelectionRect | null;
+  /** Places pointed at by a command. */
+  readonly marks: readonly Mark[];
 }
 
 const COLORS = {
@@ -53,12 +56,16 @@ const COLORS = {
   preview: '#7fc4ff',
   cursor: 'rgba(255,255,255,0.75)',
   snap: '#ffb000',
+  mark: '#ff4d6d',
   snapText: '#1f2329',
   windowStroke: '#4f9dff',
   windowFill: 'rgba(79,157,255,0.12)',
   crossingStroke: '#5ad26a',
   crossingFill: 'rgba(90,210,106,0.12)',
 };
+
+/** Radius of the ring around a marked place (screen px). */
+const MARK_PX = 13;
 
 const DIM_FONT = 'system-ui, sans-serif';
 /** Texts are drawn at this font size and scaled to their height and length in the drawing. */
@@ -160,8 +167,35 @@ export class CanvasRenderer {
       this.strokeShapes(f.preview, f.camera, f.viewport);
       ctx.setLineDash([]);
     }
+    if (f.marks.length) this.drawMarks(f.marks, f.camera, f.viewport);
     if (f.cursor) this.drawCursor(f.cursor, f.viewport);
     if (f.snap) this.drawSnap(f.snap, f.camera, f.viewport);
+  }
+
+  /** Rings with a fixed screen size; crossings and overlaps have a cross inside, branches a dot. */
+  private drawMarks(marks: readonly Mark[], cam: Camera, vp: Viewport): void {
+    const { ctx } = this;
+    ctx.strokeStyle = COLORS.mark;
+    ctx.fillStyle = COLORS.mark;
+    ctx.lineWidth = 2.5;
+    for (const m of marks) {
+      const p = worldToScreen(cam, vp, m.point);
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, MARK_PX, 0, 2 * Math.PI);
+      if (m.kind === 'crossing' || m.kind === 'overlap') {
+        const d = MARK_PX / 2;
+        ctx.moveTo(p.x - d, p.y - d);
+        ctx.lineTo(p.x + d, p.y + d);
+        ctx.moveTo(p.x - d, p.y + d);
+        ctx.lineTo(p.x + d, p.y - d);
+      }
+      ctx.stroke();
+      if (m.kind !== 'branch') continue;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, MARK_PX / 4, 0, 2 * Math.PI);
+      ctx.fill();
+    }
+    ctx.lineWidth = 1;
   }
 
   /**

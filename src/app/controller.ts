@@ -1,6 +1,7 @@
 import { bboxOfPoints } from '../geometry/bbox';
 import { rectFromCorners } from '../geometry/rect';
 import { isCurve } from '../geometry/shapes';
+import type { Mark } from '../geometry/mark';
 import type { Vec2 } from '../geometry/vec';
 import { LoadDocument } from '../commands/documentCommands';
 import { AddLayer, RemoveLayer, SetCurrentLayer, UpdateLayer } from '../commands/layerCommands';
@@ -19,7 +20,7 @@ import type { InputAction, InputMode, KeyCommand, PointerSource } from '../input
 import { DomInput } from '../input/dom';
 import { APERTURE_PX } from '../input/mapping';
 import { CanvasRenderer, type CursorState, type SelectionRect } from '../render/canvasRenderer';
-import { fitBBox, panBy, screenToWorld, zoomAt, type Camera, type Viewport } from '../render/camera';
+import { fitBBox, panBy, screenToWorld, worldToScreen, zoomAt, type Camera, type Viewport } from '../render/camera';
 import { applyOrtho } from '../snap/ortho';
 import { DEFAULT_SNAP_MODES, findSnap, type SnapKind, type SnapModes, type SnapResult } from '../snap/osnap';
 import { eraseTool } from '../tools/modify';
@@ -122,6 +123,8 @@ export class AppController {
   private selection = new Set<EntityId>();
   /** Entities a running tool works on. */
   private highlighted = new Set<EntityId>();
+  /** Places a command points at (see ToolContext.mark). */
+  private marks: readonly Mark[] = [];
   /** First corner of a click-click selection window (world). */
   private windowStart: Vec2 | null = null;
   /** Start of a pen/finger drag (screen) while selecting. */
@@ -190,6 +193,8 @@ export class AppController {
         this.highlighted = new Set(ids);
         this.requestRender();
       },
+      setMarks: (marks) => this.setMarks(marks),
+      select: (ids) => this.setSelection(ids),
     });
     this.doc.subscribe(() => this.onDocChanged());
     this.undoStack.subscribe(() =>
@@ -329,7 +334,10 @@ export class AppController {
       return;
     }
     if (this.runner.activeTool) this.runner.cancel();
-    else if (this.selection.size) this.clearSelection();
+    else {
+      this.setMarks([]);
+      if (this.selection.size) this.clearSelection();
+    }
   }
 
   /** Delete key / erase with a pre-selection. */
@@ -716,6 +724,7 @@ export class AppController {
       autosavePending: this.autosaveTimer !== null,
       dimensions: this.renderer?.drawnDimensions ?? [],
       texts: this.renderer?.drawnTexts ?? [],
+      marks: this.marks,
     };
   }
 
@@ -781,6 +790,7 @@ export class AppController {
   private onDocChanged(): void {
     this.dirty = true;
     this.scheduleAutosave();
+    this.marks = []; // the marked places may be gone
     // Drop selected entities that were deleted or became unselectable (hidden/locked layer).
     const keep = [...this.selection].filter((id) => this.isSelectable(id));
     if (keep.length !== this.selection.size) this.setSelection(keep);
@@ -800,6 +810,17 @@ export class AppController {
   }
 
   /** True when picks select objects: idle, or at a "Vyberte objekty" prompt. */
+  private setMarks(marks: readonly Mark[]): void {
+    this.marks = marks;
+    const { width, height } = this.viewport;
+    const hidden = marks.some((m) => {
+      const p = worldToScreen(this.camera, this.viewport, m.point);
+      return p.x < 0 || p.y < 0 || p.x > width || p.y > height;
+    });
+    if (hidden) this.zoomExtents();
+    this.requestRender();
+  }
+
   private isSelecting(): boolean {
     const k = this.runner.pendingKind;
     return k === 'selection' || (!this.runner.activeTool && k === null);
@@ -948,6 +969,7 @@ export class AppController {
         showGrid: true,
         selected: this.selection,
         highlighted: this.highlighted,
+        marks: this.marks,
         hover: this.hoverId,
         selectionRect: this.currentSelectionRect(),
       });

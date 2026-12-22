@@ -54,7 +54,8 @@ function pathOf(s: Shape): { vertices: readonly PolyVertex[]; closed: boolean } 
   }
 }
 
-const shapeLength = (s: Shape): number =>
+/** Length of the curve (mm). */
+export const shapeLength = (s: Shape): number =>
   primitivesOf(s).reduce(
     (sum, p) => sum + (p.kind === 'line' ? distance(p.p1, p.p2) : p.kind === 'arc' ? arcLength(p) : 2 * Math.PI * p.r),
     0,

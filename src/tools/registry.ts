@@ -1,6 +1,7 @@
 import { normalizeName } from '../util/text';
 import { arcTool, circleTool, lineTool, plineTool, rectTool } from './draw';
 import { dimAlignedTool, dimDiameterTool, dimLinearTool, dimRadiusTool } from './dimension';
+import { contourTool } from './contour';
 import type { ToolDef } from './types';
 import {
   arrayTool,
@@ -42,6 +43,7 @@ export const TOOLS: readonly ToolDef[] = [
   explodeTool,
   joinTool,
   editTextTool,
+  contourTool,
   dimLinearTool,
   dimAlignedTool,
   dimRadiusTool,

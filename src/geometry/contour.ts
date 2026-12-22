@@ -1,4 +1,4 @@
-import { bboxContains, bboxExpand, bboxOfShape } from './bbox';
+import { bboxContains, bboxExpand, bboxOfShape, type BBox } from './bbox';
 import { bulgeToArc } from './bulge';
 import { arcMidPoint, pointOnCircle } from './arc';
 import { chainShapes, chainToPolyline, type Chain } from './chain';
@@ -111,8 +111,21 @@ function samplePoints(s: ContourShape): Vec2[] {
 
 /** True when the contour `inner` lies inside `outer` (they may touch; crossing contours have no clear answer). */
 export function contourContains(outer: ContourShape, inner: ContourShape, tol: number = EPS_POINT): boolean {
-  if (Math.abs(contourArea(outer)) <= Math.abs(contourArea(inner))) return false;
-  if (!bboxContains(bboxExpand(bboxOfShape(outer), tol), bboxOfShape(inner))) return false;
+  return contains(measure(outer), measure(inner), tol);
+}
+
+interface Measured {
+  readonly shape: ContourShape;
+  /** Signed. */
+  readonly area: number;
+  readonly box: BBox;
+}
+
+const measure = (shape: ContourShape): Measured => ({ shape, area: contourArea(shape), box: bboxOfShape(shape) });
+
+function contains({ shape: outer, area, box }: Measured, { shape: inner, ...small }: Measured, tol: number): boolean {
+  if (Math.abs(area) <= Math.abs(small.area)) return false;
+  if (!bboxContains(bboxExpand(box, tol), small.box)) return false;
   for (const p of samplePoints(inner)) {
     const at = locateInContour(p, outer, tol);
     if (at !== 'on') return at === 'inside';
@@ -122,6 +135,9 @@ export function contourContains(outer: ContourShape, inner: ContourShape, tol: n
 
 /** outline = outer edge of a part, pocket = material removed inside it, island = material left in a pocket. */
 export type ContourRole = 'outline' | 'pocket' | 'island';
+
+/** Role by the number of contours around: none, odd, even. */
+export const roleAtDepth = (depth: number): ContourRole => (depth === 0 ? 'outline' : depth % 2 === 1 ? 'pocket' : 'island');
 
 export interface ContourInfo {
   /** Enclosed area (mm², positive). */
@@ -136,16 +152,17 @@ export interface ContourInfo {
 
 /** Direction, area and nesting of every contour, in input order. */
 export function analyzeContours(shapes: readonly ContourShape[], tol: number = EPS_POINT): ContourInfo[] {
-  const areas = shapes.map(contourArea);
-  return shapes.map((s, i) => {
-    const around = shapes.flatMap((o, j) => (j !== i && contourContains(o, s, tol) ? [j] : []));
+  const all = shapes.map(measure);
+  const areas = all.map((m) => m.area);
+  return all.map((m, i) => {
+    const around = all.flatMap((o, j) => (j !== i && contains(o, m, tol) ? [j] : []));
     const depth = around.length;
     return {
       area: Math.abs(areas[i]!),
-      direction: contourDirection(s),
+      direction: contourDirection(m.shape),
       depth,
       parent: around.reduce<number | null>((best, j) => (best === null || Math.abs(areas[j]!) < Math.abs(areas[best]!) ? j : best), null),
-      role: depth === 0 ? 'outline' : depth % 2 === 1 ? 'pocket' : 'island',
+      role: roleAtDepth(depth),
     };
   });
 }

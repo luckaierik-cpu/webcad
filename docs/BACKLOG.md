@@ -32,7 +32,7 @@ Hotovo, keď: dodané DXF sedia s kontrolou cez ezdxf na ±0,01 mm. Riziko: SPLI
 - [x] **Reťazenie** – čistá funkcia `geometry/chain.ts` s nastaviteľnou toleranciou medzery (spoločná so SPOJ; hotové s úlohou ROZLOZ/SPOJ).
 - [x] **SPOJ – voľba „Tolerancia“** – nastaviteľná najväčšia medzera medzi koncami, ktorá sa ešte spojí.
 - [x] **Rozbor kontúr** – smer, plocha, vnorenie obrys / kapsa / ostrov.
-- [ ] **KONTURA (CONTOUR)** – ťuknutie na hranu vyberie celú slučku; pri vetvení sa opýta.
+- [x] **KONTURA (CONTOUR)** – ťuknutie na hranu vyberie celú slučku; pri vetvení sa opýta.
 - [ ] **Diery** – kružnice zoskupené podľa priemeru.
 - [ ] **Kontrola** – medzery a samopretnutia s vyznačením miesta na výkrese.
 

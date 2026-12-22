@@ -1,6 +1,7 @@
 import { angleOf, degToRad } from '../geometry/angle';
 import { distance, normalize, add, scale, sub, type Vec2 } from '../geometry/vec';
 import { EPS_POINT } from '../geometry/tolerance';
+import type { Mark } from '../geometry/mark';
 import type { AnyShape } from '../geometry/shapes';
 import type { DocCommand } from '../commands/command';
 import type { UndoStack } from '../commands/undoStack';
@@ -51,6 +52,9 @@ export interface RunnerHost {
   currentSelection(): EntityId[];
   clearSelection(): void;
   setHighlight(ids: readonly EntityId[]): void;
+  setMarks(marks: readonly Mark[]): void;
+  /** Selects objects after a tool has ended. */
+  select(ids: readonly EntityId[]): void;
 }
 
 type Settle<R> = { resolve: (r: R) => void; reject: (e: unknown) => void };
@@ -96,6 +100,7 @@ export class ToolRunner implements ToolContext {
   private active: ToolDef | null = null;
   private lastTool: ToolDef | null = null;
   private runToken = 0;
+  private finalSelection: readonly EntityId[] = [];
   private lastPointValue: Vec2 | null = null;
   /** Effective cursor position (after snap/ortho), used for direct distance entry. */
   cursor: Vec2 | null = null;
@@ -146,6 +151,12 @@ export class ToolRunner implements ToolContext {
   }
   highlight(ids: readonly EntityId[]): void {
     this.host.setHighlight(ids);
+  }
+  mark(marks: readonly Mark[]): void {
+    this.host.setMarks(marks);
+  }
+  select(ids: readonly EntityId[]): void {
+    this.finalSelection = ids;
   }
   execute(cmd: DocCommand): void {
     this.host.undoStack.execute(cmd);
@@ -226,6 +237,8 @@ export class ToolRunner implements ToolContext {
     const token = ++this.runToken;
     this.active = tool;
     this.lastTool = tool;
+    this.finalSelection = [];
+    if (!tool.keepsMarks) this.host.setMarks([]);
     this.host.message(`${sk.prompts.command} ${tool.names[0]}`);
     this.host.changed();
     tool
@@ -243,6 +256,7 @@ export class ToolRunner implements ToolContext {
         this.pending = null;
         this.host.setHighlight([]);
         this.host.changed();
+        if (this.finalSelection.length) this.host.select(this.finalSelection);
       });
   }
 
