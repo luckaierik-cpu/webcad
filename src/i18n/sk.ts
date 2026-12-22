@@ -1,4 +1,12 @@
 /** All user-facing Slovak strings. No UI text may be hard-coded elsewhere. */
+/** Units of an imported DXF by the $INSUNITS code. */
+const dxfUnitNames: Readonly<Record<number, string>> = {
+  1: 'palce', 2: 'stopy', 3: 'míle', 5: 'centimetre', 6: 'metre', 7: 'kilometre', 8: 'mikropalce', 9: 'tisíciny palca',
+  10: 'yardy', 11: 'angströmy', 12: 'nanometre', 13: 'mikrometre', 14: 'decimetre', 15: 'dekametre', 16: 'hektometre',
+  17: 'gigametre', 18: 'astronomické jednotky', 19: 'svetelné roky', 20: 'parseky', 21: 'stopy (USA)', 22: 'palce (USA)',
+  23: 'yardy (USA)', 24: 'míle (USA)',
+};
+
 export const sk = {
   appName: 'WebCAD',
   tools: {
@@ -270,8 +278,10 @@ export const sk = {
     importSkipped: (parts: string) => `Preskočené: ${parts}`,
     importDegenerate: (n: number) => `Vynechané objekty s nulovou dĺžkou alebo polomerom: ${n}`,
     importPaperSpace: (n: number) => `Vynechané objekty z papierového priestoru (rozvrhnutia): ${n}`,
-    importUnits: (code: number) =>
-      `Výkres má jednotky s kódom ${code} (nie mm) – súradnice sa neprepočítali, 1 jednotka = 1 mm.`,
+    importUnits: (code: number, factor: number | null) =>
+      factor === null
+        ? `Výkres má neznáme jednotky (kód ${code}) – rozmery sa neprepočítali, 1 jednotka = 1 mm.`
+        : `Jednotky výkresu: ${dxfUnitNames[code] ?? code} – rozmery sú prepočítané na mm (× ${Number(factor.toPrecision(10))}).`,
     importUndoHint: 'Import nahradil výkres; krok Späť vráti predchádzajúci.',
     fileReadError: 'Súbor sa nepodarilo načítať.',
     projectNotJson: 'Súbor nie je platný JSON projekt.',

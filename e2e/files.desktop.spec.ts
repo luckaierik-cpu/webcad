@@ -180,6 +180,18 @@ test.describe('DXF', () => {
     expect((await state(page)).entities.map((e) => e.kind)).toEqual(['circle']);
   });
 
+  test('DXFIMPORT of a drawing in inches gives millimetres and says so', async ({ page }) => {
+    const dxf = [
+      '0', 'SECTION', '2', 'HEADER', '9', '$INSUNITS', '70', '1', '0', 'ENDSEC', '0', 'SECTION', '2', 'ENTITIES',
+      '0', 'CIRCLE', '8', '0', '10', '1', '20', '2', '40', '0.5', '0', 'ENDSEC', '0', 'EOF',
+    ].join('\r\n');
+    const [chooser] = await Promise.all([page.waitForEvent('filechooser'), command(page, 'DXFIN')]);
+    await chooser.setFiles({ name: 'palce.dxf', mimeType: 'application/dxf', buffer: Buffer.from(dxf) });
+    await expect.poll(async () => (await state(page)).entities).toHaveLength(1);
+    expect((await state(page)).entities[0]).toMatchObject({ kind: 'circle', center: { x: 25.4, y: 50.8 }, r: 12.7 });
+    expect(await history(page)).toContain('Jednotky výkresu: palce – rozmery sú prepočítané na mm (× 25.4).');
+  });
+
   test('desktop: the save dialog (File System Access API) is used when available', async ({ page }) => {
     await page.evaluate(() => {
       const w = window as unknown as { __saved?: { name: string; text: string } };

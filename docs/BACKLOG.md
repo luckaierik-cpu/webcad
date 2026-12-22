@@ -14,7 +14,7 @@
 Schválené používateľom 2026-12-22. Fázy idú za sebou: F1a → F2 → F3 → F4; F1b a F5 nič neblokujú. Náročnosť: S = 1 commit, M = 2–4, L = 5 a viac.
 
 ### F1a – DXF: jednotky a hlásenia · S
-- [ ] **Prepočet jednotiek** – `$INSUNITS` (palce, cm, m…) prepočítať na mm; výkres bez jednotiek = mm.
+- [x] **Prepočet jednotiek** – `$INSUNITS` (palce, cm, m…) prepočítať na mm; výkres bez jednotiek = mm.
 - [ ] **Hlásenie preskočených entít** – každá entita je buď importovaná, alebo vypísaná s typom a počtom.
 
 Hotovo, keď: výkres v palcoch má po importe správne rozmery v mm a súčet importovaných a vypísaných entít sedí s obsahom súboru.

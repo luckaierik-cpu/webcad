@@ -9,6 +9,7 @@ import type { DocumentSnapshot } from '../../model/document';
 import { makeEntity, type Entity, type EntityId, type LayerId } from '../../model/entities';
 import { DEFAULT_LAYER_ID, defaultLayer, type Layer } from '../../model/layer';
 import { fromDxfText, tokenize, type DxfPair } from './tokens';
+import { dxfUnits, type DxfUnits } from './units';
 
 export type DxfReadError = 'binary' | 'malformed' | 'noEntities';
 
@@ -16,8 +17,8 @@ export interface DxfImport {
   readonly snapshot: DocumentSnapshot;
   /** Skipped entities by DXF type, e.g. { MTEXT: 3, HATCH: 1 }. */
   readonly skipped: Readonly<Record<string, number>>;
-  /** $INSUNITS when the drawing declares units other than unitless (0) or millimetres (4). */
-  readonly foreignUnits: number | null;
+  /** Units of the file when they are not mm (the snapshot is in mm already); null = mm or no units. */
+  readonly units: DxfUnits | null;
   /** Entities of supported types dropped because they are degenerate (zero length/radius). */
   readonly degenerate: number;
   /** Paper-space entities (layouts are not supported). */
@@ -35,15 +36,17 @@ export interface DxfIds {
 interface Rec {
   readonly type: string;
   readonly pairs: readonly DxfPair[];
+  /** Length of one drawing unit in mm. */
+  readonly mm: number;
 }
 
-function records(pairs: readonly DxfPair[], from: number, to: number): Rec[] {
+function records(pairs: readonly DxfPair[], from: number, to: number, mm = 1): Rec[] {
   const out: Rec[] = [];
-  let cur: { type: string; pairs: DxfPair[] } | null = null;
+  let cur: { type: string; pairs: DxfPair[]; mm: number } | null = null;
   for (let i = from; i < to; i++) {
     const p = pairs[i]!;
     if (p.code === 0) {
-      cur = { type: p.value.trim().toUpperCase(), pairs: [] };
+      cur = { type: p.value.trim().toUpperCase(), pairs: [], mm };
       out.push(cur);
     } else cur?.pairs.push(p);
   }
@@ -60,7 +63,10 @@ function num(r: Rec, code: number, fallback = NaN): number {
 }
 
 const int = (r: Rec, code: number, fallback = 0): number => Math.trunc(num(r, code, fallback));
-const pt = (r: Rec, code: number): Vec2 => vec(num(r, code), num(r, code + 10));
+/** A length in mm. */
+const len = (r: Rec, code: number): number => num(r, code) * r.mm;
+/** A point in mm. */
+const pt = (r: Rec, code: number): Vec2 => vec(len(r, code), len(r, code + 10));
 const finite = (...vs: number[]) => vs.every(Number.isFinite);
 const finitePt = (p: Vec2) => finite(p.x, p.y);
 
@@ -104,7 +110,7 @@ function headerVar(pairs: readonly DxfPair[], range: [number, number] | undefine
 /**
  * Reads an ASCII DXF (R12 or newer): LINE, CIRCLE, ARC, LWPOLYLINE, 2D POLYLINE, TEXT, DIMENSION
  * (linear, aligned, radius, diameter) and the LAYER table. Everything else is counted as skipped.
- * The result replaces the drawing; entity colors and linetypes are not imported (layer colors are).
+ * Lengths are converted to mm by $INSUNITS. The result replaces the drawing; entity colors and linetypes are not imported (layer colors are).
  */
 export function readDxf(text: string, ids: DxfIds): DxfReadResult {
   if (text.startsWith('AutoCAD Binary DXF')) return { ok: false, error: 'binary' };
@@ -149,7 +155,7 @@ export function readDxf(text: string, ids: DxfIds): DxfReadResult {
   const layerOf = (r: Rec): LayerId => addLayer(first(r, 8) ?? '0', 7, true, false);
 
   const unitsPair = headerVar(pairs, secs.get('HEADER'), '$INSUNITS')?.find((p) => p.code === 70);
-  const units = unitsPair ? parseInt(unitsPair.value.trim(), 10) : 0;
+  const units = dxfUnits(unitsPair ? parseInt(unitsPair.value.trim(), 10) : 0);
 
   // ---- entities ----
   const entities: Entity[] = [];
@@ -159,7 +165,7 @@ export function readDxf(text: string, ids: DxfIds): DxfReadResult {
   const skip = (type: string) => {
     skipped[type] = (skipped[type] ?? 0) + 1;
   };
-  const recs = records(pairs, entSec[0], entSec[1]);
+  const recs = records(pairs, entSec[0], entSec[1], units?.factor ?? 1);
   for (let i = 0; i < recs.length; i++) {
     const r = recs[i]!;
     // POLYLINE owns the following VERTEX records up to SEQEND.
@@ -184,7 +190,7 @@ export function readDxf(text: string, ids: DxfIds): DxfReadResult {
     data: {
       snapshot: { layers, entities, currentLayerId: DEFAULT_LAYER_ID },
       skipped,
-      foreignUnits: Number.isFinite(units) && units !== 0 && units !== 4 ? units : null,
+      units,
       degenerate,
       paperSpace,
     },
@@ -208,7 +214,7 @@ function readEntity(r: Rec, vertices: readonly Rec[]): Shapeish | 'skip' | 'dege
       const ex = extrusion(r);
       if (ex === null) return 'skip';
       let c = pt(r, 10);
-      const rad = num(r, 40);
+      const rad = len(r, 40);
       if (!finitePt(c) || !Number.isFinite(rad)) return 'skip';
       if (!(rad > EPS_POINT)) return 'degenerate';
       if (ex === -1) c = vec(-c.x, c.y);
@@ -223,8 +229,8 @@ function readEntity(r: Rec, vertices: readonly Rec[]): Shapeish | 'skip' | 'dege
       if (ex === null) return 'skip';
       const vs: PolyVertex[] = [];
       for (const p of r.pairs) {
-        if (p.code === 10) vs.push({ x: parseFloat(p.value), y: NaN, bulge: 0 });
-        else if (p.code === 20 && vs.length) vs[vs.length - 1] = { ...vs[vs.length - 1]!, y: parseFloat(p.value) };
+        if (p.code === 10) vs.push({ x: parseFloat(p.value) * r.mm, y: NaN, bulge: 0 });
+        else if (p.code === 20 && vs.length) vs[vs.length - 1] = { ...vs[vs.length - 1]!, y: parseFloat(p.value) * r.mm };
         else if (p.code === 42 && vs.length) vs[vs.length - 1] = { ...vs[vs.length - 1]!, bulge: parseFloat(p.value) };
       }
       return polyline(vs, (int(r, 70) & 1) !== 0, ex);
@@ -237,7 +243,7 @@ function readEntity(r: Rec, vertices: readonly Rec[]): Shapeish | 'skip' | 'dege
       if (ex === null) return 'skip';
       const vs = vertices
         .filter((v) => (int(v, 70) & 16) === 0) // spline frame control points
-        .map((v) => ({ x: num(v, 10), y: num(v, 20), bulge: num(v, 42, 0) }));
+        .map((v) => ({ x: len(v, 10), y: len(v, 20), bulge: num(v, 42, 0) }));
       return polyline(vs, (flags & 1) !== 0, ex);
     }
     case 'TEXT':
@@ -270,7 +276,7 @@ function polyline(raw: readonly PolyVertex[], closed: boolean, ex: 1 | -1): Shap
  */
 function text(r: Rec): Shapeish | 'skip' | 'degenerate' {
   const ex = extrusion(r);
-  const height = num(r, 40);
+  const height = len(r, 40);
   const pos = pt(r, 10);
   if (ex === null || !Number.isFinite(height) || !finitePt(pos)) return 'skip';
   const value = cleanText(fromDxfText(first(r, 1) ?? ''));

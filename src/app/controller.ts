@@ -436,7 +436,7 @@ export class AppController {
     if (skipped.length) this.message(sk.messages.importSkipped(skipped.join(', ')));
     if (d.degenerate) this.message(sk.messages.importDegenerate(d.degenerate));
     if (d.paperSpace) this.message(sk.messages.importPaperSpace(d.paperSpace));
-    if (d.foreignUnits !== null) this.message(sk.messages.importUnits(d.foreignUnits));
+    if (d.units) this.message(sk.messages.importUnits(d.units.code, d.units.factor));
     this.message(sk.messages.importUndoHint);
     if (d.snapshot.entities.length) this.zoomExtents();
   }

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { dimensionGeometry, dimensionText } from '../../geometry/dimension';
 import { arcShape, circleShape, dimensionShape, lineShape, polylineShape, textShape } from '../../geometry/shapes';
 import { textLength } from '../../geometry/text';
+import { scaleShape } from '../../geometry/transform';
 import { vec } from '../../geometry/vec';
 import type { DocumentSnapshot } from '../../model/document';
 import { makeEntity, type Entity } from '../../model/entities';
@@ -212,9 +213,9 @@ describe('DXF round trip (export → import)', () => {
     const r = readDxf(writeDxf(doc), idSource());
     expect(r.ok).toBe(true);
     if (!r.ok) return;
-    const { snapshot, skipped, foreignUnits, degenerate } = r.data;
+    const { snapshot, skipped, units, degenerate } = r.data;
     expect(skipped).toEqual({});
-    expect(foreignUnits).toBeNull();
+    expect(units).toBeNull();
     expect(degenerate).toBe(0);
     expect(snapshot.entities).toHaveLength(doc.entities.length);
     snapshot.entities.forEach((e, i) => expectSameShape(doc.entities[i]!, e));
@@ -254,9 +255,9 @@ describe('DXF reader (newer files and edge cases)', () => {
     const r = readDxf(lwDxf(body, '9\n$INSUNITS\n70\n1'), idSource());
     expect(r.ok).toBe(true);
     if (!r.ok) return;
-    const { snapshot, skipped, foreignUnits, degenerate, paperSpace } = r.data;
+    const { snapshot, skipped, units, degenerate, paperSpace } = r.data;
     expect(skipped).toEqual({ TEXT: 2, HATCH: 1 });
-    expect(foreignUnits).toBe(1);
+    expect(units).toEqual({ code: 1, factor: 25.4 });
     expect(degenerate).toBe(1);
     expect(paperSpace).toBe(1);
     expect(snapshot.layers.map((l) => [l.name, l.visible])).toEqual([['0', true], ['Steny', false], ['Nova', true]]);
@@ -264,6 +265,7 @@ describe('DXF reader (newer files and edge cases)', () => {
     expect(pl).toMatchObject({ kind: 'polyline', closed: true });
     if (pl.kind !== 'polyline') return;
     expect(pl.vertices.map((v) => v.bulge)).toEqual([1, 0, 0]);
+    expect(pl.vertices.map((v) => [v.x, v.y])).toEqual([[0, 0], [254, 0], [254, 254]]);
   });
 
   it('reads TEXT: insertion point, height, rotation, codes; justification converted to bottom-left', () => {
@@ -301,6 +303,59 @@ describe('DXF reader (newer files and edge cases)', () => {
     got.forEach((g, i) => [1, 2, 3].forEach((k) => expect(g[k] as number, `text ${i}, value ${k}`).toBeCloseTo(want[i]![k] as number, 9)));
     expect(r.data.degenerate).toBe(1);
     expect(r.data.skipped).toEqual({ MTEXT: 1 });
+  });
+
+  const ALL = [
+    '0', 'LINE', '8', '0', '10', '1', '20', '2', '11', '3', '21', '-4',
+    '0', 'CIRCLE', '8', '0', '10', '1', '20', '2', '40', '0.5',
+    '0', 'ARC', '8', '0', '10', '1', '20', '2', '40', '0.5', '50', '30', '51', '90', '230', '-1',
+    '0', 'LWPOLYLINE', '8', '0', '90', '2', '70', '0', '10', '1', '20', '0', '42', '0.5', '10', '2', '20', '0',
+    '0', 'POLYLINE', '8', '0', '66', '1', '70', '0', '0', 'VERTEX', '10', '0', '20', '0', '42', '1',
+    '0', 'VERTEX', '10', '2', '20', '1', '0', 'SEQEND',
+    '0', 'TEXT', '8', '0', '10', '1', '20', '2', '40', '0.1', '50', '90', '1', 'Diel',
+    '0', 'TEXT', '8', '0', '10', '1', '20', '2', '40', '0.1', '1', 'Diel', '72', '2', '11', '5', '21', '6',
+    '0', 'DIMENSION', '8', '0', '70', '0', '10', '0', '20', '3', '11', '1', '21', '3', '13', '0', '23', '0', '14', '2', '24', '0',
+    '0', 'DIMENSION', '8', '0', '70', '4', '10', '0', '20', '0', '11', '3', '21', '3', '15', '2', '25', '0',
+  ].join('\n');
+  const readUnits = (code: string | null) => {
+    const r = readDxf(lwDxf(ALL, code === null ? '' : `9\n$INSUNITS\n70\n${code}`), idSource());
+    if (!r.ok) throw new Error('read');
+    return r.data;
+  };
+
+  it('converts lengths to mm by $INSUNITS; angles and bulges stay', () => {
+    const mm = readUnits(null).snapshot.entities;
+    expect(mm).toHaveLength(9);
+    for (const [code, factor] of [['1', 25.4], [' 5 ', 10], ['6', 1000], ['2', 304.8], ['13', 0.001]] as const) {
+      const { snapshot, units, degenerate, skipped } = readUnits(code);
+      expect(units).toEqual({ code: Number(code), factor });
+      expect([degenerate, skipped]).toEqual([0, {}]);
+      snapshot.entities.forEach((e, i) => {
+        const want = scaleShape(mm[i]!, vec(0, 0), factor);
+        expectSameShape({ ...want, id: '', layerId: '' } as Entity, e);
+      });
+    }
+    // A dimension of 2 inches shows millimetres.
+    const dim = readUnits('1').snapshot.entities[7]!;
+    expect(dim.kind === 'dimension' && dimensionText(dim)).toBe('50,8');
+  });
+
+  it('no units, unitless, mm: taken as mm; unknown code: taken as mm and reported', () => {
+    const plain = readUnits(null);
+    expect(plain.units).toBeNull();
+    for (const code of ['0', '4', 'x']) expect(readUnits(code)).toEqual(plain);
+    expect(readUnits('99')).toEqual({ ...plain, units: { code: 99, factor: null } });
+    expect(readUnits('-1').units).toEqual({ code: -1, factor: null });
+  });
+
+  it('the zero-length limit applies to the size in mm', () => {
+    const body = ['0', 'LINE', '8', '0', '10', '0', '20', '0', '11', '0.0000005', '21', '0'].join('\n');
+    const count = (code: number) => {
+      const r = readDxf(lwDxf(body, `9\n$INSUNITS\n70\n${code}`), idSource());
+      return r.ok && r.data.snapshot.entities.length;
+    };
+    expect(count(4)).toBe(0);
+    expect(count(6)).toBe(1); // 0.0005 mm
   });
 
   it('mirrors OCS entities with extrusion (0,0,-1)', () => {
