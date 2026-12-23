@@ -1,11 +1,9 @@
 import { useEffect, useState } from 'react';
+import { sk } from '../i18n/sk';
 import { parseNumber } from '../input/parse';
 
-export interface NumRule {
-  readonly ok: (v: number) => boolean;
-  /** What the value must be (Slovak, for the message). */
-  readonly text: string;
-}
+/** What is wrong with a value (Slovak, for the message), or null when it is fine. */
+export type NumRule = (v: number) => string | null;
 
 /**
  * Number typed by the user: empty = not entered (null). Accepts a decimal comma. A value that breaks
@@ -39,9 +37,10 @@ export function NumField({
     if (t === shown) return setText(shown);
     if (t === '') return onCommit(null);
     const v = parseNumber(t);
-    if (v === null || !rule.ok(v)) {
+    const wrong = v === null ? sk.cam.ruleNumber : rule(v);
+    if (v === null || wrong !== null) {
       setText(shown);
-      return onInvalid(label, rule.text);
+      return onInvalid(label, wrong ?? '');
     }
     if (v === value) setText(shown);
     else onCommit(v);

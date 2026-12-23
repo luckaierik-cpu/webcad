@@ -42,9 +42,9 @@ Hotovo, keď: v ukážkovom dielci nájde 1 obrys, 4× Ø12, Ø40 a drážku; me
 - [x] **Základ** – vrstva `cam` a jej pravidlo v `src/architecture.test.ts`; projekt JSON verzia 2 s migráciou z verzie 1.
 - [ ] **Verzia softvéru TNC** – nastavenie **bez predvolenej hodnoty** (hotové, karta CNC → Príprava); kým nie je zadaná, **export `.H` je blokovaný** a hlásenie povie prečo. Podľa verzie sa rozhodne o parametri Q438 v cykle 24. (Verziu overí používateľ na stroji.)
 - [ ] **Nástroje** – vlastný zoznam (T, R, S, F) (hotové, karta CNC → Nástroje) a import TOOL.T **len na čítanie; žiadny export TOOL.T**.
-- [ ] **Operácie** – polotovar, nulový bod, karta CNC v ribbone (hotové) a zoznam operácií.
-- [ ] **Generátor Klartextu** – `.H`, ASCII, CRLF.
-- [ ] **Diery** – cykly 240, 200, 201, 207; polohy v spoločnom LBL.
+- [x] **Operácie** – polotovar, nulový bod, zoznam operácií, karta CNC v ribbone.
+- [x] **Generátor Klartextu** – `.H`, ASCII, CRLF.
+- [x] **Diery** (VRTANIE / DRILL) – cykly 240, 200, 201, 207 z dier vybraných príkazom DIERY; polohy v spoločnom LBL.
 - [ ] **Kapsy s ostrovmi** – SL cykly 14, 20, 22, 23, 24; 21 len pre nástroj, ktorý nereže stredom.
 - [ ] **Vonkajší obrys** – `APPR/DEP LCT` + `RL/RR`, vrstvy cez `CALL LBL … REP`, prídavok cez `DR`.
 - [ ] **Kontroly pred exportom** – chýbajúci nástroj, posuv alebo bezpečná výška export zablokujú; zmena výkresu zneplatní dotknutú operáciu.
@@ -54,7 +54,12 @@ Hotovo, keď: **ukážková doska 200 × 100** dá `.H` bez chýb v simulátore 
 Overiť v manuáli alebo na stroji:
 - [ ] od ktorej verzie softvéru patrí Q438 do cyklu 24 (podľa programu BOGIE_PODEST23 od 34059x-17),
 - [ ] zápis polomeru `R5` alebo `R+5` v APPR/DEP,
-- [ ] správanie pri kladnej hĺbke Q201,
+- [x] správanie pri kladnej hĺbke Q201 – manuál cyklov 34059x-18, s. 122 a 135: riadiaci systém obráti predpolohovanie a ide **rýchloposuvom pod povrch**; aplikácia preto kladnú hĺbku nepovolí,
+- [ ] zápis súboru `.H` presne tak, ako ho ukladá stroj (medzery, zarovnanie, jazyk komentárov) – generátor sa drží príkladov v manuáli 34059x-18, originál zo stroja chýba,
+- [ ] či stroj prijme program s parametrami podľa zvolenej verzie: 240 má Q342 a Q253 od -16, 200 má Q395 od -04 (manuály -10 a -03 sa nenašli, verzie medzi nimi sú odvodené zo susedných),
+- [ ] cyklus 240 s Q343=0 a Q344=+0: podľa manuálu Q344 vtedy neplatí, ale manuál zároveň píše „priemer alebo hĺbka = 0 → cyklus sa nevykoná“,
+- [ ] M13 a M9 na stroji používateľa a poloha výmeny nástroja (pred `TOOL CALL` program ide len na bezpečnú výšku Z, bez M91),
+- [ ] T-ANGLE a LU v TOOL.T stroja (potrebné pre Q395=1, Q342 > 0 a kontrolu dĺžky), voľba 207 môže byť skrytá parametrom stroja 128903,
 - [ ] tolerancia koncového bodu oblúka pri zaokrúhlení a znamienko R v `CR` nad 180°.
 
 **Pozor na vzor:** `tests/golden/Deska_zebra.H` v repozitári `Programovanie-cnc` je **prepis z PDF, nie originál zo stroja** (overené 2026-12-22 v `tests/golden/README.md`; medzery sú doplnené podľa zvyklosti). **Nie je záväzný vzor** zápisu. Formát sa overí na originálnom `.H` zo stroja, keď ho používateľ dodá.

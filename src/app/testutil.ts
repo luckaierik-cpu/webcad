@@ -26,7 +26,7 @@ export function setup() {
   const runner = new ToolRunner({
     doc,
     undoStack,
-    view: { zoomExtents: () => zooms.push('extents'), zoomWindow: () => zooms.push('window') },
+    view: { zoomExtents: () => zooms.push('extents'), zoomWindow: () => zooms.push('window'), openOperations: () => zooms.push('operations') },
     vars,
     message: (t) => messages.push(t),
     instant: (c) => instants.push(c),

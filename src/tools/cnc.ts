@@ -1,8 +1,11 @@
+import { holeRefs, holeSizes, newDrillOperation } from '../cam/drill';
 import { SetCam } from '../commands/camCommands';
 import { EPS_POINT } from '../geometry/tolerance';
+import { DRILL_CYCLES, nextCamId, putOperation } from '../model/cam';
+import type { CircleEntity } from '../model/entities';
 import { sk } from '../i18n/sk';
 import { rectangleShape } from './draw';
-import type { ToolContext, ToolDef } from './types';
+import type { PromptOption, ToolContext, ToolDef } from './types';
 
 /** Asks for a Z height; null on Enter. */
 async function askZ(ctx: ToolContext, prompt: string): Promise<number | null> {
@@ -54,5 +57,37 @@ export const datumTool: ToolDef = {
     if (r.type !== 'point') return;
     ctx.execute(new SetCam({ ...ctx.doc.cam, datum: r.p }, sk.tools.datum));
     ctx.message(sk.messages.datumSet(sk.cam.datumValue(r.p)));
+  },
+};
+
+const CYCLE_OPTIONS: readonly PromptOption[] = DRILL_CYCLES.map((c) => ({
+  key: String(c),
+  label: sk.cam.cycles[c],
+  shortcut: String(c),
+}));
+
+/** Drilling operation from the selected circles (usually by DIERY); its values are entered in the panel. */
+export const drillTool: ToolDef = {
+  id: 'drill',
+  names: ['VRTANIE', 'DRILL'],
+  label: sk.tools.drill,
+  async run(ctx) {
+    const sel = await ctx.getSelection({ prompt: sk.prompts.drillHoles });
+    if (sel.type !== 'selection') return ctx.message(sk.messages.drillNoHoles);
+    const circles = sel.ids.map((id) => ctx.doc.entity(id)).filter((e): e is CircleEntity => e?.kind === 'circle');
+    if (!circles.length) return ctx.message(sk.messages.drillNoHoles);
+    const holes = holeRefs(circles);
+    ctx.highlight(holes.map((h) => h.entityId));
+    ctx.message(sk.messages.drillHoles(sk.cam.holes(holeSizes(holes))));
+    const skipped = sel.ids.length - circles.length;
+    if (skipped) ctx.message(sk.messages.drillSkipped(skipped));
+    if (holes.length < circles.length) ctx.message(sk.messages.drillSamePlace(circles.length - holes.length));
+    const r = await ctx.getChoice({ prompt: sk.prompts.drillCycle, options: CYCLE_OPTIONS });
+    const cycle = r.type === 'option' ? DRILL_CYCLES.find((c) => String(c) === r.key) : undefined;
+    if (!cycle) return;
+    const { cam } = ctx.doc;
+    ctx.execute(new SetCam(putOperation(cam, newDrillOperation(nextCamId(cam.operations, 'o'), cycle, holes)), sk.tools.drill));
+    ctx.message(sk.messages.drillAdded(sk.cam.cycles[cycle]));
+    ctx.view.openOperations();
   },
 };

@@ -4,7 +4,7 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 import { RIBBON_TABS } from '../src/tools/ribbon';
-import { open, state, withoutSavePicker } from './helpers';
+import { command, open, state, withoutSavePicker } from './helpers';
 
 const WIDTHS = [360, 384, 412];
 const HEIGHTS: Record<number, number> = { 360: 800, 384: 832, 412: 915 };
@@ -120,7 +120,9 @@ for (const w of WIDTHS) {
         const panel = page.getByTestId('cam-panel');
         await panel.locator('[data-action="new-tool"]').tap();
         await panel.locator('[data-action="new-tool"]').tap();
-        for (const id of ['camTools', 'camSetup']) {
+        await panel.locator('[data-action="close-cam"]').tap();
+        await command(page, 'KRUZNICA', '0,0', '5', 'DIERY', '10', '', 'VRTANIE', '240', 'DIERY', '10', '', 'VRTANIE', '200');
+        for (const id of ['camOperations', 'camTools', 'camSetup']) {
           await page.locator(`.ribbon [data-tool="${id}"]`).tap();
           const controls = panel.locator('button, input, select');
           const n = await controls.count();

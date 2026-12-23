@@ -93,6 +93,52 @@ test('a project of version 1 opens with its drawing and no CNC data', async ({ p
   expect(await cam(page)).toMatchObject({ tncVersion: null, tools: [] });
 });
 
+test('drilling: holes from DIERY, values entered in the list of operations, order, undo', async ({ page }) => {
+  await page.locator('[data-action="menu"]').tap();
+  await page.locator('[data-menu="open-sample"]').tap();
+  await tapTool(page, 'camTools');
+  await panel(page).locator('[data-action="new-tool"]').tap();
+  await fill(page, '[data-cam-tool="t1"]', 'number', '5');
+  await panel(page).locator('[data-action="close-cam"]').tap();
+
+  const addOperation = async (cycle: number) => {
+    await tapTool(page, 'holes');
+    await page.locator('[data-option="12"]').tap();
+    await page.locator('[data-key="enter"]').tap();
+    await tapTool(page, 'drill');
+    await page.locator(`[data-option="${cycle}"]`).tap();
+    await expect(panel(page)).toHaveAttribute('data-panel', 'operations');
+  };
+  await addOperation(200);
+  const op = '[data-operation="o1"]';
+  await expect(panel(page).locator(op)).toContainText('1. Vŕtanie 200 – 4× Ø12');
+  // Nothing is prefilled.
+  for (const v of await panel(page).locator(`${op} [data-field]`).evaluateAll((els) => els.map((e) => (e as HTMLInputElement).value))) expect(v).toBe('');
+
+  await panel(page).locator(`${op} [data-field="tool"]`).selectOption('t1');
+  await panel(page).locator(`${op} [data-field="coolant"]`).selectOption('1');
+  const values = { Q200: 2, Q201: -20, Q202: 5, Q210: 0, Q203: 0, Q204: 50, Q211: 0.2 };
+  for (const [q, v] of Object.entries(values)) await fill(page, op, q, String(v).replace('.', ','));
+  await panel(page).locator(`${op} [data-field="Q395"]`).selectOption('0');
+  expect((await cam(page)).operations[0]).toMatchObject({ toolId: 't1', coolant: true, q: { ...values, Q395: 0 } });
+
+  // A positive depth is refused and the entered one stays.
+  await fill(page, op, 'Q201', '20');
+  await expect(panel(page).getByRole('alert')).toContainText('musí byť záporná');
+  expect((await cam(page)).operations[0]!.q.Q201).toBe(-20);
+  await panel(page).locator('[data-action="close-cam"]').tap();
+
+  await addOperation(240);
+  await panel(page).locator('[data-operation="o2"] [data-action="operation-up"]').tap();
+  expect((await cam(page)).operations.map((o) => o.cycle)).toEqual([240, 200]);
+  await panel(page).locator('[data-operation="o2"] [data-action="remove-operation"]').tap();
+  expect((await cam(page)).operations.map((o) => o.id)).toEqual(['o1']);
+  await panel(page).locator('[data-action="close-cam"]').tap();
+  await tapTool(page, 'undo');
+  await tapTool(page, 'undo');
+  expect((await cam(page)).operations.map((o) => o.cycle)).toEqual([200, 240]);
+});
+
 test('panels do not stay over the drawing: a drawing command closes them, layers replace them', async ({ page }) => {
   await expect(page.getByTestId('keypad')).toBeVisible();
   await tapTool(page, 'camSetup');

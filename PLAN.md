@@ -443,6 +443,8 @@ Správanie, ktoré PLAN.md neurčoval presne; zvolené podľa AutoCAD-u, prípad
   - **POLOTOVAR / STOCK** – dva rohy vo výkrese, potom Z vrchu a Z spodku od nulového bodu. Na výkrese čiarkovaný fialový obdĺžnik.
   - **NULOVYBOD / DATUM** – bod výkresu, ktorý bude X0 Y0 programu. Na výkrese fialový terčík s pevnou veľkosťou.
   - **NASTROJE / TOOLS** – zoznam nástrojov: T, R, S, F. Neplatná hodnota sa odmietne s dôvodom a pôvodná ostane; desatinná čiarka sa berie ako bodka. Zmazaním použitého nástroja ostane operácia bez nástroja.
+  - **VRTANIE / DRILL** – z vybraných kružníc (najrýchlejšie DIERY, potom VRTANIE) a cyklu 240, 200, 201 alebo 207 vytvorí operáciu a otvorí zoznam. Súosé kružnice sú jedna poloha. Poradie dier = poradie výberu.
+  - **OPERACIE / OPERATIONS** – zoznam v poradí obrábania; šípky menia poradie. Každá hodnota je prázdna, kým ju používateľ nezadá: nástroj, chladenie, parametre Q. Ponúkajú sa len parametre, ktoré zvolená verzia softvéru pozná. Kladnú alebo nulovú hĺbku panel odmietne.
   - Kým je panel otvorený, klávesnica aplikácie je skrytá (polia používajú systémovú).
   - Nový výkres, otvorenie projektu aj import DXF nahradia aj CNC dáta (krok Späť ich vráti).
 
@@ -471,5 +473,9 @@ Správanie, ktoré PLAN.md neurčoval presne; zvolené podľa AutoCAD-u, prípad
 - **Verzia softvéru TNC** je povinné nastavenie bez predvolenej hodnoty. Kým nie je zadaná, export `.H` je blokovaný. Rozhoduje o parametri Q438 v cykle 24.
 - **Nástroje:** vlastný zoznam (T, R, S, F) a import TOOL.T len na čítanie. TOOL.T sa nikdy nezapisuje – prepísanie tabuľky na stroji môže spôsobiť kolíziu.
 - **Obmedzenia SL** (manuál cyklov 34059x-18, 10/2023): cyklus 14 max. 12 podprogramov, SL cyklus max. 16 384 prvkov kontúry; v podprograme uzavretá kontúra bez nájazdu, osi Z, posuvu a M funkcií, prvý blok s X aj Y; kapsu alebo ostrov určuje smer + `RL`/`RR`. Cyklus 24: Q14 + polomer dokončovacej frézy < Q3 + polomer hrubovacej. Cyklus 22 s Q19 potrebuje ANGLE v tabuľke nástrojov. Po SL cykle vždy absolútna poloha X aj Y.
+- **Program na vŕtanie (hotové 2026-12-23, `src/io/klartext/writer.ts`):** `BLK FORM`, pre každú operáciu `TOOL CALL` (len pri zmene nástroja), odjazd na bezpečnú výšku s M3 alebo M13, `CYCL DEF`, `CALL LBL`, odjazd (s M9). Polohy sú v podprogramoch za `M30`, každá s `M99`; operácie na tých istých dierach zdieľajú jeden LBL. Súradnice sú od nulového bodu, najviac 4 desatinné miesta. Poradie a názvy parametrov podľa manuálu cyklov 34059x-18.
+  - Bez zadania používateľa sa píšu len dve hodnoty cyklu 240: `Q343=+0` (navŕtanie na zadanú hĺbku) a `Q344=+0` (priemer, ktorý vtedy neplatí). Q206 je posuv F nástroja. Generátor pri chýbajúcej hodnote skončí chybou, nič nedoplní.
+  - Vreteno sa vždy roztáča doprava (M3/M13); ľavý závit určuje záporné stúpanie Q239.
+- **Nezávislá kontrola:** `src/io/klartext/simulator.test.ts` spúšťa programy v simulátore z `Programovanie-cnc/tnc640-klartext` (nezmenená kópia v `scripts/tnc640-sim`, len pre testy – CI k druhému repozitáru nemá prístup). Overuje polohy ±0,001 mm, hĺbky, nástroj, nulový počet hlásení a že rýchloposuv neide pod povrch.
 - **Čo prevziať z `Programovanie-cnc/tnc640-klartext`:** `src/cycles.js` – poradie, názvy a predvolené hodnoty Q parametrov (typovaná tabuľka len pre generované cykly); `src/engine.js` – simulátor ako nezávislá kontrola v testoch, nie súčasť aplikácie; `parseToolTable` ako predloha importu TOOL.T.
 - **Vzorový program:** `tests/golden/Deska_zebra.H` je prepis z PDF, nie originál zo stroja – neberie sa ako záväzný vzor.

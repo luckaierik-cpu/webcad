@@ -7,7 +7,22 @@ import { SetCam } from '../commands/camCommands';
 import { LoadDocument } from '../commands/documentCommands';
 import { AddLayer, RemoveLayer, SetCurrentLayer, UpdateLayer } from '../commands/layerCommands';
 import { UndoStack } from '../commands/undoStack';
-import { EMPTY_CAM, isEmptyCam, isToolUsed, nextCamId, putTool, removeTool, type CamData, type CamTool, type CamToolId } from '../model/cam';
+import {
+  EMPTY_CAM,
+  isEmptyCam,
+  isToolUsed,
+  moveOperation,
+  nextCamId,
+  putOperation,
+  putTool,
+  removeOperation,
+  removeTool,
+  type CamData,
+  type CamTool,
+  type CamToolId,
+  type Operation,
+  type OperationId,
+} from '../model/cam';
 import { CadDocument } from '../model/document';
 import type { CurveEntity, Entity, EntityId, LayerId } from '../model/entities';
 import type { DocumentSnapshot } from '../model/document';
@@ -67,7 +82,7 @@ function loadSettings(): Settings {
   }
 }
 
-export type CamPanelId = 'setup' | 'tools';
+export type CamPanelId = 'setup' | 'tools' | 'operations';
 
 export interface UiState {
   readonly prompt: string;
@@ -138,6 +153,8 @@ export class AppController {
   private dragFrom: Vec2 | null = null;
   private hoverId: EntityId | null = null;
   private readonly vars: ToolVars = defaultToolVars();
+  /** CNC panel to open when the running tool ends. */
+  private panelAfterTool: CamPanelId | null = null;
   /** Text prompt the command line is currently set up for. */
   private textRequest: TextRequest | null = null;
   private readonly storage: KeyValueStore | null = browserStorage();
@@ -186,7 +203,7 @@ export class AppController {
     this.runner = new ToolRunner({
       doc: this.doc,
       undoStack: this.undoStack,
-      view: { zoomExtents: () => this.zoomExtents(), zoomWindow: (a, b) => this.zoomWindow(a, b) },
+      view: { zoomExtents: () => this.zoomExtents(), zoomWindow: (a, b) => this.zoomWindow(a, b), openOperations: () => (this.panelAfterTool = 'operations') },
       vars: this.vars,
       message: (t) => this.message(t),
       instant: (c) => this.instant(c),
@@ -392,6 +409,8 @@ export class AppController {
         return this.setCamPanel('setup');
       case 'camTools':
         return this.setCamPanel('tools');
+      case 'camOperations':
+        return this.setCamPanel('operations');
     }
   }
 
@@ -699,6 +718,18 @@ export class AppController {
     this.updateCam(removeTool(cam, id), sk.cam.removeTool);
   }
 
+  updateCamOperation(op: Operation): void {
+    this.updateCam(putOperation(this.doc.cam, op), sk.tools.camOperations);
+  }
+
+  removeCamOperation(id: OperationId): void {
+    this.updateCam(removeOperation(this.doc.cam, id), sk.cam.removeOperation);
+  }
+
+  moveCamOperation(id: OperationId, by: -1 | 1): void {
+    this.updateCam(moveOperation(this.doc.cam, id, by), sk.cam.moveOperation);
+  }
+
   private updateCam(cam: CamData, label: string): void {
     this.undoStack.execute(new SetCam(cam, label));
   }
@@ -817,6 +848,8 @@ export class AppController {
     if (wasActive && !active) {
       this.selection = new Set();
       this.store.set({ removeMode: false });
+      if (this.panelAfterTool) this.setCamPanel(this.panelAfterTool);
+      this.panelAfterTool = null;
     }
     if (!this.isSelecting()) this.windowStart = null;
     this.syncTextPrompt();

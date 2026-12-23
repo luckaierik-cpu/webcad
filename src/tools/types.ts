@@ -142,6 +142,8 @@ export interface DistanceRequest {
 export interface ViewControl {
   zoomExtents(): void;
   zoomWindow(a: Vec2, b: Vec2): void;
+  /** Opens the list of CNC operations when the tool ends. */
+  openOperations(): void;
 }
 
 /** Everything an interactive tool may use. Tools never touch DOM or mutate the document directly. */

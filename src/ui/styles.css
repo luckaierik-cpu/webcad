@@ -226,6 +226,22 @@ button { font: inherit; color: inherit; -webkit-tap-highlight-color: transparent
   font-size: 16px;
 }
 .cam-field > form, .cam-field > select { flex: 0 0 150px; width: 150px; }
+.cam-op { border-top: 1px solid var(--border); }
+.cam-op-head { display: flex; align-items: center; }
+.cam-op-title {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  text-align: left;
+  font-weight: 600;
+  cursor: pointer;
+}
+.cam-op.open { background: rgba(61, 139, 253, 0.08); }
+.cam-op.open .cam-field { margin: 0 6px; }
 .cam-tools { width: 100%; border-collapse: collapse; table-layout: fixed; }
 .cam-tools th { padding: 4px 2px; color: var(--muted); font-size: 12px; font-weight: 500; text-align: left; }
 .cam-tools td { padding: 2px; }

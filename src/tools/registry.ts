@@ -1,7 +1,7 @@
 import { normalizeName } from '../util/text';
 import { arcTool, circleTool, lineTool, plineTool, rectTool } from './draw';
 import { dimAlignedTool, dimDiameterTool, dimLinearTool, dimRadiusTool } from './dimension';
-import { datumTool, stockTool } from './cnc';
+import { datumTool, drillTool, stockTool } from './cnc';
 import { checkTool, contourTool, holesTool } from './contour';
 import type { ToolDef } from './types';
 import {
@@ -53,6 +53,7 @@ export const TOOLS: readonly ToolDef[] = [
   dimDiameterTool,
   stockTool,
   datumTool,
+  drillTool,
 ];
 
 /** Instant (non-interactive) commands handled by the application controller. */
@@ -68,7 +69,8 @@ export type InstantCommand =
   | 'dxfExport'
   | 'dxfImport'
   | 'camSetup'
-  | 'camTools';
+  | 'camTools'
+  | 'camOperations';
 
 export const INSTANT_COMMANDS: Readonly<Record<InstantCommand, readonly string[]>> = {
   undo: ['SPAT', 'UNDO', 'U'],
@@ -83,6 +85,7 @@ export const INSTANT_COMMANDS: Readonly<Record<InstantCommand, readonly string[]
   dxfImport: ['DXFIMPORT', 'DXFIN'],
   camSetup: ['PRIPRAVA', 'SETUP'],
   camTools: ['NASTROJE', 'TOOLS'],
+  camOperations: ['OPERACIE', 'OPERATIONS'],
 };
 
 export type CommandLookup = { kind: 'tool'; tool: ToolDef } | { kind: 'instant'; command: InstantCommand } | null;

@@ -4,28 +4,27 @@ import { sk } from '../i18n/sk';
 import type { CamTool } from '../model/cam';
 import { datumTool, stockTool } from '../tools/cnc';
 import type { ToolDef } from '../tools/types';
+import { CamOperations } from './CamOperations';
 import { useController } from './context';
 import { icons } from './icons';
 import { NumField, type NumRule } from './NumField';
 import { useStore } from './useStore';
 
-const ANY: NumRule = { ok: () => true, text: sk.cam.ruleNumber };
-const POSITIVE: NumRule = { ok: (v) => v > 0, text: sk.cam.rulePositive };
-const TOOL_NUMBER: NumRule = {
-  ok: (v) => Number.isInteger(v) && v >= 1 && v <= TOOL_NUMBER_MAX,
-  text: sk.cam.ruleToolNumber(TOOL_NUMBER_MAX),
-};
+const ANY: NumRule = () => null;
+const POSITIVE: NumRule = (v) => (v > 0 ? null : sk.cam.rulePositive);
+const TOOL_NUMBER: NumRule = (v) =>
+  Number.isInteger(v) && v >= 1 && v <= TOOL_NUMBER_MAX ? null : sk.cam.ruleToolNumber(TOOL_NUMBER_MAX);
 
-type OnInvalid = (label: string, rule: string) => void;
+export type OnInvalid = (label: string, rule: string) => void;
 
-/** Bottom sheet with the data of the CNC program: setup, or the list of tools. */
+/** Bottom sheet with the data of the CNC program: setup, tools or operations. */
 export function CamPanel() {
   const c = useController();
   const panel = useStore(c.store, (s) => s.camPanel);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => setError(null), [panel]);
   if (!panel) return null;
-  const title = panel === 'setup' ? sk.cam.setupTitle : sk.cam.toolsTitle;
+  const title = { setup: sk.cam.setupTitle, tools: sk.cam.toolsTitle, operations: sk.cam.operationsTitle }[panel];
   const onInvalid: OnInvalid = (label, rule) => setError(sk.cam.invalid(label, rule));
   return (
     <div className="sheet cam-panel" role="dialog" aria-label={title} data-testid="cam-panel" data-panel={panel}>
@@ -47,7 +46,9 @@ export function CamPanel() {
       )}
       {/* The next change clears the message about a refused value. */}
       <div className="cam-body" onFocus={() => setError(null)}>
-        {panel === 'setup' ? <Setup onInvalid={onInvalid} /> : <Tools onInvalid={onInvalid} />}
+        {panel === 'setup' && <Setup onInvalid={onInvalid} />}
+        {panel === 'tools' && <Tools onInvalid={onInvalid} />}
+        {panel === 'operations' && <CamOperations onInvalid={onInvalid} />}
       </div>
     </div>
   );

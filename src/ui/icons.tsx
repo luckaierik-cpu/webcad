@@ -260,6 +260,28 @@ export const icons: Record<string, ReactElement> = {
       <path d="m9.5 13 5-3M9.5 17l5-3" />
     </svg>
   ),
+  drill: (
+    <svg viewBox="0 0 24 24" {...P}>
+      <path d="M12 2v13l-2-2M12 15l2-2M10 5l4 2M10 9l4 2" />
+      <path d="M3 15h5v6M21 15h-5v6M8 21h8" />
+    </svg>
+  ),
+  camOperations: (
+    <svg viewBox="0 0 24 24" {...P}>
+      <path d="M9 6h11M9 12h11M9 18h11" />
+      <path d="M3.5 6h2M3.5 12h2M3.5 18h2" />
+    </svg>
+  ),
+  up: (
+    <svg viewBox="0 0 24 24" {...P}>
+      <path d="M12 19V5M6 11l6-6 6 6" />
+    </svg>
+  ),
+  down: (
+    <svg viewBox="0 0 24 24" {...P}>
+      <path d="M12 5v14M6 13l6 6 6-6" />
+    </svg>
+  ),
   eye: (
     <svg viewBox="0 0 24 24" {...P}>
       <path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12z" />
