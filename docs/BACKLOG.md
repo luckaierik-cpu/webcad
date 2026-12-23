@@ -40,14 +40,14 @@ Hotovo, keď: v ukážkovom dielci nájde 1 obrys, 4× Ø12, Ø40 a drážku; me
 
 ### F3 – CAM 2,5D pre TNC 640 · L (po F2)
 - [x] **Základ** – vrstva `cam` a jej pravidlo v `src/architecture.test.ts`; projekt JSON verzia 2 s migráciou z verzie 1.
-- [ ] **Verzia softvéru TNC** – nastavenie **bez predvolenej hodnoty** (hotové, karta CNC → Príprava); kým nie je zadaná, **export `.H` je blokovaný** a hlásenie povie prečo. Podľa verzie sa rozhodne o parametri Q438 v cykle 24. (Verziu overí používateľ na stroji.)
+- [ ] **Verzia softvéru TNC** – nastavenie **bez predvolenej hodnoty** (hotové aj s blokovaním exportu, karta CNC → Príprava; otvorené ostáva Q438 pri kapsách); kým nie je zadaná, **export `.H` je blokovaný** a hlásenie povie prečo. Podľa verzie sa rozhodne o parametri Q438 v cykle 24. (Verziu overí používateľ na stroji.)
 - [ ] **Nástroje** – vlastný zoznam (T, R, S, F) (hotové, karta CNC → Nástroje) a import TOOL.T **len na čítanie; žiadny export TOOL.T**.
 - [x] **Operácie** – polotovar, nulový bod, zoznam operácií, karta CNC v ribbone.
 - [x] **Generátor Klartextu** – `.H`, ASCII, CRLF.
 - [x] **Diery** (VRTANIE / DRILL) – cykly 240, 200, 201, 207 z dier vybraných príkazom DIERY; polohy v spoločnom LBL.
 - [ ] **Kapsy s ostrovmi** – SL cykly 14, 20, 22, 23, 24; 21 len pre nástroj, ktorý nereže stredom.
 - [ ] **Vonkajší obrys** – `APPR/DEP LCT` + `RL/RR`, vrstvy cez `CALL LBL … REP`, prídavok cez `DR`.
-- [ ] **Kontroly pred exportom** – chýbajúci nástroj, posuv alebo bezpečná výška export zablokujú; zmena výkresu zneplatní dotknutú operáciu.
+- [x] **Kontroly pred exportom** (EXPORTH / NCOUT; zatiaľ pre vŕtanie, kapsy a obrys pridajú svoje) – chýbajúci nástroj, posuv alebo bezpečná výška export zablokujú; zmena výkresu zneplatní dotknutú operáciu.
 
 Hotovo, keď: **ukážková doska 200 × 100** dá `.H` bez chýb v simulátore z `Programovanie-cnc/tnc640-klartext`, kontúry sedia na ±0,001 mm a **test programu na TNC 640 používateľa prejde**. Až potom skúšobný rez. Riziko: chyba v programe = kolízia.
 

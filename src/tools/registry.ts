@@ -70,7 +70,8 @@ export type InstantCommand =
   | 'dxfImport'
   | 'camSetup'
   | 'camTools'
-  | 'camOperations';
+  | 'camOperations'
+  | 'klartextExport';
 
 export const INSTANT_COMMANDS: Readonly<Record<InstantCommand, readonly string[]>> = {
   undo: ['SPAT', 'UNDO', 'U'],
@@ -86,6 +87,7 @@ export const INSTANT_COMMANDS: Readonly<Record<InstantCommand, readonly string[]
   camSetup: ['PRIPRAVA', 'SETUP'],
   camTools: ['NASTROJE', 'TOOLS'],
   camOperations: ['OPERACIE', 'OPERATIONS'],
+  klartextExport: ['EXPORTH', 'NCOUT'],
 };
 
 export type CommandLookup = { kind: 'tool'; tool: ToolDef } | { kind: 'instant'; command: InstantCommand } | null;

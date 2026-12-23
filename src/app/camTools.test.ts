@@ -56,6 +56,7 @@ describe('CNC commands', () => {
     ['camSetup', ['PRIPRAVA', 'príprava', 'SETUP']],
     ['camTools', ['NASTROJE', 'nástroje', 'TOOLS']],
     ['drill', ['VRTANIE', 'vŕtanie', 'DRILL']],
+    ['klartextExport', ['EXPORTH', 'NCOUT']],
     ['camOperations', ['OPERACIE', 'operácie', 'OPERATIONS']],
   ])('%s: Slovak and English alias, tab CNC', (id, names) => {
     for (const n of names) {

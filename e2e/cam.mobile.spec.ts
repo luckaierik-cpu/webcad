@@ -1,7 +1,8 @@
 /** CNC tab on the phone: program setup, tools, undo, project file. Values are test inputs only. */
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
-import { history, keypad, open, state, tapTool, toPage, withoutSavePicker } from './helpers';
+import { cuts, runProgram } from '../scripts/tnc640-sim/load';
+import { command, history, keypad, open, state, tapTool, toPage, withoutSavePicker } from './helpers';
 
 test.beforeEach(async ({ page }) => {
   await withoutSavePicker(page);
@@ -137,6 +138,89 @@ test('drilling: holes from DIERY, values entered in the list of operations, orde
   await tapTool(page, 'undo');
   await tapTool(page, 'undo');
   expect((await cam(page)).operations.map((o) => o.cycle)).toEqual([200, 240]);
+});
+
+test('export .H: blocked with reasons, exported program passes the simulator, a changed drawing blocks it again', async ({ page }) => {
+  const exportPanel = async () => {
+    await tapTool(page, 'klartextExport');
+    await expect(panel(page)).toHaveAttribute('data-panel', 'export');
+    const text = await panel(page).innerText();
+    await panel(page).locator('[data-action="close-cam"]').tap();
+    return text;
+  };
+  await page.locator('[data-action="menu"]').tap();
+  await page.locator('[data-menu="open-sample"]').tap();
+
+  // Nothing entered: every reason is listed at once.
+  const empty = await exportPanel();
+  for (const t of ['Chýba verzia softvéru TNC', 'Chýba nulový bod', 'Chýba polotovar', 'Chýba bezpečná výška Z', 'Chýba operácia']) expect(empty).toContain(t);
+
+  await command(page, 'POLOTOVAR', '0,0', '200,100', '0', '-20', 'NULOVYBOD', '0,0');
+  await tapTool(page, 'camTools');
+  await panel(page).locator('[data-action="new-tool"]').tap();
+  await fill(page, '[data-cam-tool="t1"]', 'number', '5');
+  await fill(page, '[data-cam-tool="t1"]', 'radius', '6');
+  await command(page, 'DIERY', '12', '', 'VRTANIE', '200');
+  const op = '[data-operation="o1"]';
+  await panel(page).locator(`${op} [data-field="tool"]`).selectOption('t1');
+  await panel(page).locator('[data-action="close-cam"]').tap();
+  const partial = await exportPanel();
+  for (const t of ['verzia softvéru TNC', 'bezpečná výška Z', 'otáčky S', 'posuv F', 'chladenie', 'chýba Q200', 'chýba Q201 Hĺbka', 'chýba Q204']) expect(partial).toContain(t);
+  expect(partial).not.toContain('nulový bod');
+
+  await tapTool(page, 'camSetup');
+  await panel(page).locator('[data-field="tncVersion"]').selectOption('17');
+  await fill(page, '', 'safeZ', '100');
+  await tapTool(page, 'camTools');
+  await fill(page, '[data-cam-tool="t1"]', 'speed', '800');
+  await fill(page, '[data-cam-tool="t1"]', 'feed', '120');
+  await tapTool(page, 'camOperations');
+  await panel(page).locator(`${op} [data-field="coolant"]`).selectOption('1');
+  for (const [q, v] of Object.entries({ Q200: 2, Q202: 5, Q210: 0, Q203: 0, Q204: 50, Q211: 0 })) await fill(page, op, q, String(v));
+  await panel(page).locator(`${op} [data-field="Q395"]`).selectOption('0');
+  await panel(page).locator('[data-action="close-cam"]').tap();
+  // Only the depth is missing now.
+  expect(await exportPanel()).toMatch(/kým neopravíte:\s+1\. Vŕtanie 200: chýba Q201 Hĺbka, záporná \(mm\)\.\s*$/);
+  await tapTool(page, 'camOperations');
+  await fill(page, op, 'Q201', '-20');
+  await panel(page).locator('[data-action="close-cam"]').tap();
+
+  const [download] = await Promise.all([page.waitForEvent('download'), tapTool(page, 'klartextExport')]);
+  expect(download.suggestedFilename()).toBe('ukazkovy-dielec.H');
+  const bytes = readFileSync((await download.path())!);
+  expect(bytes.every((b) => b === 13 || b === 10 || (b >= 32 && b < 127))).toBe(true);
+  const text = bytes.toString('latin1');
+  expect(text.endsWith('END PGM ukazkovy-dielec MM\r\n')).toBe(true);
+  expect(text.split('\r\n').join('')).not.toMatch(/[\r\n]/);
+  await test.info().attach('ukazkovy-dielec.H', { body: bytes, contentType: 'text/plain' });
+  if (process.env.H_OUT) writeFileSync(process.env.H_OUT, bytes);
+  const { moves, msgs } = runProgram(text, [{ t: '5', r: '6', l: '100' }]);
+  expect(msgs).toEqual([]);
+  expect(cuts(moves)).toEqual([[20, 20], [180, 20], [180, 80], [20, 80]].map(([x, y]) => ({ x, y, from: 2, to: -20, tool: '5' })));
+  expect(await history(page)).toContain('Exportované: ukazkovy-dielec.H');
+
+  // A hole moves: the operation is invalid and the export is blocked until the holes are taken over.
+  await command(page, 'DIERY', '12', '', 'POSUN', '0,0', '1,0');
+  expect(await exportPanel()).toContain('1. Vŕtanie 200: je neplatná, výkres sa zmenil (diery: 4)');
+  await tapTool(page, 'undo');
+  const [again] = await Promise.all([page.waitForEvent('download'), tapTool(page, 'klartextExport')]);
+  expect(readFileSync((await again.path())!).equals(bytes)).toBe(true);
+  await tapTool(page, 'redo');
+  await tapTool(page, 'camOperations');
+  await expect(panel(page).locator(op)).toContainText('Neplatná: výkres sa zmenil');
+  await panel(page).locator('[data-action="refresh-operation"]').tap();
+  await expect(panel(page).locator(op)).not.toContainText('Neplatná');
+  await panel(page).locator('[data-action="close-cam"]').tap();
+  const [moved] = await Promise.all([page.waitForEvent('download'), tapTool(page, 'klartextExport')]);
+  expect(readFileSync((await moved.path())!, 'latin1')).toContain('L X+21 Y+20 R0 FMAX M99');
+
+  // A surface below the top of the stock is only a warning that has to be confirmed.
+  await tapTool(page, 'camOperations');
+  await fill(page, op, 'Q203', '-10');
+  await tapTool(page, 'klartextExport');
+  await expect(page.getByTestId('export-warnings')).toContainText('Q203 + Q200 je pod vrchom polotovaru');
+  const [confirmed] = await Promise.all([page.waitForEvent('download'), panel(page).locator('[data-action="export-anyway"]').tap()]);
+  expect(readFileSync((await confirmed.path())!, 'latin1')).toContain('Q203=-10');
 });
 
 test('panels do not stay over the drawing: a drawing command closes them, layers replace them', async ({ page }) => {

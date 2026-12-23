@@ -74,6 +74,7 @@ export const sk = {
     camTools: 'Nástroje',
     drill: 'Vŕtanie',
     camOperations: 'Operácie',
+    klartextExport: 'Export programu .H',
   },
   /** Short toolbar labels (portrait layout, ~412 px wide). */
   toolsShort: {
@@ -119,6 +120,7 @@ export const sk = {
     camTools: 'Nástroje',
     drill: 'Vŕtanie',
     camOperations: 'Operácie',
+    klartextExport: '.H ↓',
   },
   ribbon: {
     draw: 'Kresliť',
@@ -380,6 +382,10 @@ export const sk = {
     drillSkipped: (n: number) => `Preskočené objekty, ktoré nie sú kružnice: ${n}.`,
     drillSamePlace: (n: number) => `Súosé kružnice: ${n} – každá poloha sa vŕta raz.`,
     drillAdded: (cycle: string) => `Operácia ${cycle} pridaná. Doplňte jej hodnoty.`,
+    operationRefreshed: (holes: string, lost: number) =>
+      `Diery operácie sú podľa výkresu: ${holes || 'žiadne'}${lost ? `, vynechané: ${lost}` : ''}.`,
+    exportBlocked: (n: number) => `Export .H je zablokovaný, dôvody: ${n}. Zoznam je v paneli.`,
+    exportWarnings: (n: number) => `Pred exportom .H skontrolujte upozornenia: ${n}.`,
     camToolDetached: (n: number) => `Nástroj zmazaný. Operácie, ktoré ostali bez nástroja: ${n}.`,
     sampleOpened: 'Otvorená ukážka: dielec 200 × 100 (krok Späť vráti predchádzajúci výkres).',
   },
@@ -431,6 +437,39 @@ export const sk = {
     coolantOff: 'vypnuté (M3)',
     feedNote: 'Q206 Posuv do hĺbky sa berie z nástroja (F).',
     tapNote: 'Posuv si stroj počíta z otáčok a stúpania.',
+    changed: (n: number) => `Neplatná: výkres sa zmenil (diery: ${n}). Export je zablokovaný.`,
+    refresh: 'Prevziať diery z výkresu',
+    exportTitle: 'Export programu .H',
+    exportBlocked: 'Program sa nedá uložiť, kým neopravíte:',
+    exportWarnings: 'Skontrolujte pred uložením:',
+    exportAnyway: 'Skontrolované, uložiť .H',
+    /** Problems of the whole program. */
+    problems: {
+      noVersion: 'Chýba verzia softvéru TNC (Príprava).',
+      unknownVersion: 'Verzia softvéru TNC nie je podporovaná (Príprava).',
+      noDatum: 'Chýba nulový bod.',
+      noStock: 'Chýba polotovar.',
+      noSafeZ: 'Chýba bezpečná výška Z (Príprava).',
+      safeZLow: 'Bezpečná výška Z musí byť nad vrchom polotovaru (Príprava).',
+      noOperations: 'Chýba operácia. Vyberte diery príkazom DIERY a spustite VRTANIE.',
+      range: 'Súradnice sú mimo rozsahu riadiaceho systému – skontrolujte nulový bod a polotovar.',
+    },
+    /** Problems of one operation. */
+    operationProblems: {
+      noTool: 'chýba nástroj',
+      noToolNumber: 'nástroju chýba číslo T',
+      noSpeed: 'nástroju chýbajú otáčky S',
+      noFeed: 'nástroju chýba posuv F',
+      noCoolant: 'nie je zvolené chladenie',
+      noHoles: 'nemá žiadne diery',
+      travelLow: 'medzi dierami by nástroj išiel pod vrchom polotovaru – zväčšite Q204',
+      range: 'súradnice dier sú mimo rozsahu – skontrolujte nulový bod',
+      surfaceLow: 'Q203 + Q200 je pod vrchom polotovaru: nástroj tam ide rýchloposuvom. V poriadku len vtedy, ak je tam už vybratý materiál',
+    },
+    problemMissing: (param: string) => `chýba ${param}`,
+    problemInvalid: (param: string, rule: string) => `${param} ${rule}`,
+    problemChanged: (n: number) => `je neplatná, výkres sa zmenil (diery: ${n}) – v Operáciách prevezmite diery z výkresu`,
+    operationProblem: (index: number, cycle: string, n: number, text: string) => `${index}. ${cycle} ${n}: ${text}.`,
     /** Label with the unit; the sign is said where it matters. */
     params: {
       Q200: 'Bezpečná vzdialenosť (mm)',

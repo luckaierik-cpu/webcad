@@ -2,10 +2,8 @@
  * Independent check of the generated programs: the TNC 640 simulator from Programovanie-cnc
  * (unmodified copy in scripts/tnc640-sim) parses the text and runs it.
  */
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import vm from 'node:vm';
 import { describe, expect, it } from 'vitest';
+import { cuts, runProgram, type Move } from '../../../scripts/tnc640-sim/load';
 import { circleShape } from '../../geometry/shapes';
 import { vec, type Vec2 } from '../../geometry/vec';
 import { holeRefs } from '../../cam/drill';
@@ -13,38 +11,10 @@ import { DRILL_CYCLES, type CamData } from '../../model/cam';
 import { TEST_CAM, TEST_Q, testOperation } from './testdata';
 import { writeKlartext } from './writer';
 
-type P3 = readonly [number, number, number];
-interface Move {
-  /** r = rapid, f = feed, c = cycle cutting, cr = cycle rapid. */
-  readonly k: 'r' | 'f' | 'c' | 'cr';
-  readonly pts: readonly P3[];
-  readonly F: number;
-  readonly tool: string;
-}
-interface Simulator {
-  importText(text: string): unknown[];
-  simulate(blocks: unknown[], tools: unknown[], opt: object): { moves: Move[]; msgs: { l: 'e' | 'w'; m: string }[] };
-}
-
-function loadSimulator(): Simulator {
-  const dir = join(__dirname, '../../../scripts/tnc640-sim');
-  const code = ['cycles.js', 'engine.js'].map((f) => readFileSync(join(dir, f), 'utf8')).join('\n');
-  const ctx = { module: { exports: {} as unknown }, console };
-  vm.runInNewContext(code, ctx, { filename: 'tnc640-sim' });
-  return ctx.module.exports as Simulator;
-}
-const sim = loadSimulator();
-
 function run(text: string, cam: CamData) {
-  const tools = cam.tools.map((t) => ({ t: String(t.number), r: String(t.radius), l: '100' }));
-  const { moves, msgs } = sim.simulate(sim.importText(text), tools, {});
-  return { moves, msgs: msgs.map((m) => `${m.l}: ${m.m}`) };
+  return runProgram(text, cam.tools.map((t) => ({ t: String(t.number), r: String(t.radius), l: '100' })));
 }
 const simulate = (cam: CamData) => run(writeKlartext('TEST', cam), cam);
-
-/** Cutting strokes: position, start and end height, feed and tool of each. */
-const cuts = (moves: readonly Move[]) =>
-  moves.filter((m) => m.k === 'c').map((m) => ({ x: m.pts[0]![0], y: m.pts[0]![1], from: m.pts[0]![2], to: m.pts[m.pts.length - 1]![2], tool: m.tool }));
 
 /** Rapid moves in the plane must stay above the stock; down moves at rapid must stop above the surface. */
 function expectSafeRapids(moves: readonly Move[], top: number): void {

@@ -282,6 +282,13 @@ export const icons: Record<string, ReactElement> = {
       <path d="M12 5v14M6 13l6 6 6-6" />
     </svg>
   ),
+  klartextExport: (
+    <svg viewBox="0 0 24 24" {...P}>
+      <path d="M6 3h8l4 4v5M6 3v18h6" />
+      <path d="M9 9v6M13 9v6M9 12h4" />
+      <path d="M18 15v6M15 18l3 3 3-3" />
+    </svg>
+  ),
   eye: (
     <svg viewBox="0 0 24 24" {...P}>
       <path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12z" />

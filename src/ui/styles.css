@@ -242,6 +242,12 @@ button { font: inherit; color: inherit; -webkit-tap-highlight-color: transparent
 }
 .cam-op.open { background: rgba(61, 139, 253, 0.08); }
 .cam-op.open .cam-field { margin: 0 6px; }
+.cam-changed { margin: 0 6px; }
+.cam-changed .cam-label { color: #ff8a7a; }
+.cam-problems { margin: 4px 0 8px; padding-left: 18px; font-size: 14px; line-height: 1.45; }
+.cam-problems li { margin: 4px 0; }
+.cam-problems.errors li::marker { color: #ff8a7a; }
+.cam-problems.warnings li::marker { color: #ffb000; }
 .cam-tools { width: 100%; border-collapse: collapse; table-layout: fixed; }
 .cam-tools th { padding: 4px 2px; color: var(--muted); font-size: 12px; font-weight: 500; text-align: left; }
 .cam-tools td { padding: 2px; }

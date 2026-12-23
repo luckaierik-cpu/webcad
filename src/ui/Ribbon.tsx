@@ -13,7 +13,7 @@ import { useStore } from './useStore';
 const VERTICAL_QUERY = '(orientation: landscape) and (max-height: 600px)';
 
 /** Command that opens each CNC panel; its button is lit while the panel is open. */
-const CAM_PANELS: Readonly<Record<CamPanelId, InstantCommand>> = { setup: 'camSetup', tools: 'camTools', operations: 'camOperations' };
+const CAM_PANELS: Readonly<Record<CamPanelId, InstantCommand>> = { setup: 'camSetup', tools: 'camTools', operations: 'camOperations', export: 'klartextExport' };
 
 /** Current ribbon orientation and its length along the main axis (width or height), in px. */
 function useRibbonSize(ref: React.RefObject<HTMLElement | null>): { vertical: boolean; size: number } {

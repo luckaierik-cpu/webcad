@@ -445,6 +445,13 @@ Správanie, ktoré PLAN.md neurčoval presne; zvolené podľa AutoCAD-u, prípad
   - **NASTROJE / TOOLS** – zoznam nástrojov: T, R, S, F. Neplatná hodnota sa odmietne s dôvodom a pôvodná ostane; desatinná čiarka sa berie ako bodka. Zmazaním použitého nástroja ostane operácia bez nástroja.
   - **VRTANIE / DRILL** – z vybraných kružníc (najrýchlejšie DIERY, potom VRTANIE) a cyklu 240, 200, 201 alebo 207 vytvorí operáciu a otvorí zoznam. Súosé kružnice sú jedna poloha. Poradie dier = poradie výberu.
   - **OPERACIE / OPERATIONS** – zoznam v poradí obrábania; šípky menia poradie. Každá hodnota je prázdna, kým ju používateľ nezadá: nástroj, chladenie, parametre Q. Ponúkajú sa len parametre, ktoré zvolená verzia softvéru pozná. Kladnú alebo nulovú hĺbku panel odmietne.
+  - **EXPORTH / NCOUT** (tlačidlo `.H ↓`) – uloží program `názov výkresu.H` (len znaky A–Z, a–z, 0–9, `_`, `-`). Export je zablokovaný a panel naraz vypíše všetky dôvody, ak:
+    - chýba verzia softvéru TNC, nulový bod, polotovar, bezpečná výška Z alebo operácia,
+    - operácii chýba nástroj, jeho číslo T, otáčky S, posuv F (pri 207 stúpanie Q239), chladenie, hĺbka alebo iný parameter cyklu, prípadne je hodnota mimo rozsahu z manuálu,
+    - bezpečná výška nie je nad vrchom polotovaru alebo by nástroj medzi dierami išiel pod ním (Q203 + väčšia z Q200 a Q204),
+    - operácia je neplatná.
+  - **Neplatná operácia:** diera sa od vytvorenia operácie posunula, zmenila priemer alebo bola zmazaná. V Operáciách je na to upozornenie a tlačidlo „Prevziať diery z výkresu“; krok Späť operáciu znova splatní. Diera pridaná do výkresu neskôr operáciu nezneplatní – do operácie nepatrí.
+  - **Upozornenie, ktoré treba potvrdiť:** Q203 + Q200 je pod vrchom polotovaru. Stroj tam ide rýchloposuvom, čo je v poriadku len vtedy, ak je materiál už vybratý.
   - Kým je panel otvorený, klávesnica aplikácie je skrytá (polia používajú systémovú).
   - Nový výkres, otvorenie projektu aj import DXF nahradia aj CNC dáta (krok Späť ich vráti).
 

@@ -19,6 +19,7 @@ const toolName = (t: CamTool) => sk.cam.toolOption(shown(t.number), shown(t.radi
 export function CamOperations({ onInvalid }: { onInvalid: OnInvalid }) {
   const c = useController();
   const cam = useStore(c.store, (s) => s.cam);
+  const changed = useStore(c.store, (s) => s.changedOperations);
   const [openId, setOpenId] = useState(cam.operations[cam.operations.length - 1]?.id ?? null);
   if (!cam.operations.length) return <p className="cam-value">{sk.cam.noOperations}</p>;
   return cam.operations.map((op, i) => (
@@ -49,6 +50,14 @@ export function CamOperations({ onInvalid }: { onInvalid: OnInvalid }) {
           {icons.erase}
         </button>
       </div>
+      {changed.has(op.id) && (
+        <div className="cam-field cam-changed" role="alert">
+          <span className="cam-label">{sk.cam.changed(changed.get(op.id)!)}</span>
+          <button className="chip" onClick={() => c.refreshCamOperation(op)} data-action="refresh-operation">
+            {sk.cam.refresh}
+          </button>
+        </div>
+      )}
       {op.id === openId && <Values op={op} onInvalid={onInvalid} />}
     </section>
   ));

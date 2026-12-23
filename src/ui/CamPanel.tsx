@@ -4,6 +4,7 @@ import { sk } from '../i18n/sk';
 import type { CamTool } from '../model/cam';
 import { datumTool, stockTool } from '../tools/cnc';
 import type { ToolDef } from '../tools/types';
+import { CamExport } from './CamExport';
 import { CamOperations } from './CamOperations';
 import { useController } from './context';
 import { icons } from './icons';
@@ -17,14 +18,14 @@ const TOOL_NUMBER: NumRule = (v) =>
 
 export type OnInvalid = (label: string, rule: string) => void;
 
-/** Bottom sheet with the data of the CNC program: setup, tools or operations. */
+/** Bottom sheet with the data of the CNC program: setup, tools, operations or what the export reported. */
 export function CamPanel() {
   const c = useController();
   const panel = useStore(c.store, (s) => s.camPanel);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => setError(null), [panel]);
   if (!panel) return null;
-  const title = { setup: sk.cam.setupTitle, tools: sk.cam.toolsTitle, operations: sk.cam.operationsTitle }[panel];
+  const title = { setup: sk.cam.setupTitle, tools: sk.cam.toolsTitle, operations: sk.cam.operationsTitle, export: sk.cam.exportTitle }[panel];
   const onInvalid: OnInvalid = (label, rule) => setError(sk.cam.invalid(label, rule));
   return (
     <div className="sheet cam-panel" role="dialog" aria-label={title} data-testid="cam-panel" data-panel={panel}>
@@ -48,6 +49,7 @@ export function CamPanel() {
       <div className="cam-body" onFocus={() => setError(null)}>
         {panel === 'setup' && <Setup onInvalid={onInvalid} />}
         {panel === 'tools' && <Tools onInvalid={onInvalid} />}
+        {panel === 'export' && <CamExport />}
         {panel === 'operations' && <CamOperations onInvalid={onInvalid} />}
       </div>
     </div>

@@ -3,6 +3,8 @@ import { rectFromCorners } from '../geometry/rect';
 import { isCurve } from '../geometry/shapes';
 import type { Mark } from '../geometry/mark';
 import type { Vec2 } from '../geometry/vec';
+import { changedHoles, checkProgram, refreshHoles, type ProgramCheck } from '../cam/checks';
+import { holeSizes } from '../cam/drill';
 import { SetCam } from '../commands/camCommands';
 import { LoadDocument } from '../commands/documentCommands';
 import { AddLayer, RemoveLayer, SetCurrentLayer, UpdateLayer } from '../commands/layerCommands';
@@ -30,6 +32,8 @@ import { DEFAULT_LAYER_ID, defaultLayer, type Layer } from '../model/layer';
 import { clearAutosave, readAutosave, writeAutosave, type KeyValueStore } from '../io/autosave';
 import { readDxf, type TypeCounts } from '../io/dxf/reader';
 import { writeDxf } from '../io/dxf/writer';
+import { programName } from '../io/klartext/format';
+import { writeKlartext } from '../io/klartext/writer';
 import { parseProject, PROJECT_EXTENSION, serializeProject, type ProjectData, type ProjectError } from '../io/project';
 import { entitiesInRect, entityAt, isEditable } from '../model/query';
 import { sk } from '../i18n/sk';
@@ -82,7 +86,7 @@ function loadSettings(): Settings {
   }
 }
 
-export type CamPanelId = 'setup' | 'tools' | 'operations';
+export type CamPanelId = 'setup' | 'tools' | 'operations' | 'export';
 
 export interface UiState {
   readonly prompt: string;
@@ -112,6 +116,10 @@ export interface UiState {
   /** Open CNC panel, or null. */
   readonly camPanel: CamPanelId | null;
   readonly cam: CamData;
+  /** Operations whose holes differ from the drawing → number of such holes. */
+  readonly changedOperations: ReadonlyMap<OperationId, number>;
+  /** What the last export of the program reported (shown in the export panel). */
+  readonly programCheck: ProgramCheck | null;
   /** Active ribbon tab: follows the started command, or the user's choice. */
   readonly ribbonTab: RibbonTabId;
   readonly layers: readonly Layer[];
@@ -193,6 +201,8 @@ export class AppController {
       layersOpen: false,
       camPanel: null,
       cam: this.doc.cam,
+      changedOperations: new Map(),
+      programCheck: null,
       ribbonTab: 'draw',
       layers: this.doc.layers(),
       currentLayerId: this.doc.currentLayerId,
@@ -411,6 +421,8 @@ export class AppController {
         return this.setCamPanel('tools');
       case 'camOperations':
         return this.setCamPanel('operations');
+      case 'klartextExport':
+        return void this.exportKlartext();
     }
   }
 
@@ -722,6 +734,43 @@ export class AppController {
     this.updateCam(putOperation(this.doc.cam, op), sk.tools.camOperations);
   }
 
+  /** Takes the holes of an operation from the drawing as it is now. */
+  refreshCamOperation(op: Operation): void {
+    const fresh = refreshHoles(this.doc, op);
+    this.updateCam(putOperation(this.doc.cam, fresh), sk.cam.refresh);
+    this.message(sk.messages.operationRefreshed(sk.cam.holes(holeSizes(fresh.holes)), op.holes.length - fresh.holes.length));
+  }
+
+  private changedOperations(): ReadonlyMap<OperationId, number> {
+    const changed = this.doc.cam.operations.map((o) => [o.id, changedHoles(this.doc, o)] as const);
+    return new Map(changed.filter(([, n]) => n > 0));
+  }
+
+  /**
+   * Saves the program for the TNC 640. Anything missing or wrong blocks it and is listed in the export
+   * panel; warnings have to be confirmed there (acceptWarnings).
+   */
+  async exportKlartext(acceptWarnings = false): Promise<void> {
+    const check = checkProgram(this.doc);
+    if (check.errors.length || (check.warnings.length && !acceptWarnings)) {
+      this.store.set({ programCheck: check });
+      this.setCamPanel('export');
+      this.message(check.errors.length ? sk.messages.exportBlocked(check.errors.length) : sk.messages.exportWarnings(check.warnings.length));
+      return;
+    }
+    this.setCamPanel(null);
+    const program = programName(this.store.get().fileName ?? sk.files.defaultName);
+    const name = await this.saveFile({
+      name: `${program}.H`,
+      text: writeKlartext(program, this.doc.cam),
+      // Android appends ".txt" to a text/plain download with a foreign extension.
+      mime: 'application/octet-stream',
+      description: sk.tools.klartextExport,
+      extension: '.H',
+    });
+    if (name !== null) this.message(sk.messages.exported(name));
+  }
+
   removeCamOperation(id: OperationId): void {
     this.updateCam(removeOperation(this.doc.cam, id), sk.cam.removeOperation);
   }
@@ -877,7 +926,8 @@ export class AppController {
     // Drop selected entities that were deleted or became unselectable (hidden/locked layer).
     const keep = [...this.selection].filter((id) => this.isSelectable(id));
     if (keep.length !== this.selection.size) this.setSelection(keep);
-    this.store.set({ layers: this.doc.layers(), currentLayerId: this.doc.currentLayerId, cam: this.doc.cam });
+    this.store.set({ layers: this.doc.layers(), currentLayerId: this.doc.currentLayerId, cam: this.doc.cam, changedOperations: this.changedOperations(), programCheck: null });
+    if (this.store.get().camPanel === 'export') this.setCamPanel(null); // its list is out of date
     this.requestRender();
   }
 

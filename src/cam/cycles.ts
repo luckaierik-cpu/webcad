@@ -67,6 +67,10 @@ export const usesFeed = (cycle: DrillCycle): boolean => CYCLES[cycle].fields.som
 
 /** Largest coordinate, depth or clearance the control accepts (mm). */
 export const MAX_COORD = 99999.9999;
+/** Smallest step of a value in the program (0.0001 mm); finer digits are not written. */
+const STEPS_PER_UNIT = 1e4;
+/** The value as it will be written to the program. */
+export const toStep = (v: number): number => Math.round(v * STEPS_PER_UNIT) / STEPS_PER_UNIT + 0;
 const MAX_DWELL = 3600;
 const MAX_PITCH = 99.9999;
 
@@ -77,7 +81,8 @@ export type ParamProblem = 'negative' | 'positive' | 'notNegative' | 'dwell' | '
  * those of the manual; stricter only where the manual warns or the cycle would do nothing:
  * a depth ≥ 0 (rapid traverse below the surface, or no machining), a zero clearance and a zero infeed.
  */
-export function paramProblem(q: CycleParam, v: number): ParamProblem | null {
+export function paramProblem(q: CycleParam, value: number): ParamProblem | null {
+  const v = toStep(value);
   if (Math.abs(v) > MAX_COORD) return 'range';
   switch (q) {
     case 'Q201':
