@@ -40,9 +40,9 @@ Hotovo, keď: v ukážkovom dielci nájde 1 obrys, 4× Ø12, Ø40 a drážku; me
 
 ### F3 – CAM 2,5D pre TNC 640 · L (po F2)
 - [x] **Základ** – vrstva `cam` a jej pravidlo v `src/architecture.test.ts`; projekt JSON verzia 2 s migráciou z verzie 1.
-- [ ] **Verzia softvéru TNC** – nastavenie **bez predvolenej hodnoty**; kým nie je zadaná, **export `.H` je blokovaný** a hlásenie povie prečo. Podľa verzie sa rozhodne o parametri Q438 v cykle 24. (Verziu overí používateľ na stroji.)
-- [ ] **Nástroje** – vlastný zoznam (T, R, S, F) a import TOOL.T **len na čítanie; žiadny export TOOL.T**.
-- [ ] **Operácie** – polotovar, nulový bod, zoznam operácií, karta CNC v ribbone.
+- [ ] **Verzia softvéru TNC** – nastavenie **bez predvolenej hodnoty** (hotové, karta CNC → Príprava); kým nie je zadaná, **export `.H` je blokovaný** a hlásenie povie prečo. Podľa verzie sa rozhodne o parametri Q438 v cykle 24. (Verziu overí používateľ na stroji.)
+- [ ] **Nástroje** – vlastný zoznam (T, R, S, F) (hotové, karta CNC → Nástroje) a import TOOL.T **len na čítanie; žiadny export TOOL.T**.
+- [ ] **Operácie** – polotovar, nulový bod, karta CNC v ribbone (hotové) a zoznam operácií.
 - [ ] **Generátor Klartextu** – `.H`, ASCII, CRLF.
 - [ ] **Diery** – cykly 240, 200, 201, 207; polohy v spoločnom LBL.
 - [ ] **Kapsy s ostrovmi** – SL cykly 14, 20, 22, 23, 24; 21 len pre nástroj, ktorý nereže stredom.

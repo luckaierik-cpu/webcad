@@ -385,8 +385,8 @@ Správanie, ktoré PLAN.md neurčoval presne; zvolené podľa AutoCAD-u, prípad
 ## 8d. Ribbon a čitateľné kóty (rozhodnutie používateľa 2026-12-20)
 
 - **Príčina:** telefón používateľa má šírku 384 CSS px (nie 412) → pravý stĺpec 3-riadkového panela bol orezaný (Znovu, Zaobliť, DXF ↑). Kóty mali text 2,5 mm → pri zobrazení celého dielca ~4 px (nečitateľné), šípky ~4 px.
-- **Ribbon v štýle AutoCAD:** riadok kariet **Kresliť | Upraviť | Kóty | Súbor** + pevné tlačidlá Späť, Znovu, Vrstvy, Rozsah (zobrazia sa, koľko sa zmestí, zľava; menu ⋯ ich má vždy). Pod ním **jeden riadok** tlačidiel aktívnej karty (každé ≥ 44 px); čo sa nezmestí, je za tlačidlom ⋯ na konci riadku (vyskakovací panel; na šírku má toľko stĺpcov, aby nebol vyšší než okno). Karta sa prepne podľa spusteného príkazu (tlačidlo, alias v príkazovom riadku, Enter-opakovanie, okamžité príkazy ako DXFEXPORT); ručne zvolená karta platí do ďalšieho príkazu.
-- **Výpočet z veľkosti okna:** `planRibbon` (`src/ui/ribbonLayout.ts`) z aktuálnej šírky (na výšku) alebo výšky (na šírku), meranej ResizeObserverom; žiadna pevná šírka zariadenia. Príklad karty Upraviť (od KONTROLA 17 nástrojov): 412 px → 8 + ⋯, 384 px → 7 + ⋯, 360 px → 7 + ⋯ (predtým 9 nástrojov: 412 px → 9).
+- **Ribbon v štýle AutoCAD:** riadok kariet **Kresliť | Upraviť | Kóty | Súbor | CNC** (CNC od F3) + pevné tlačidlá Späť, Znovu, Vrstvy, Rozsah (zobrazia sa, koľko sa zmestí, zľava; menu ⋯ ich má vždy). Pod ním **jeden riadok** tlačidiel aktívnej karty (každé ≥ 44 px); čo sa nezmestí, je za tlačidlom ⋯ na konci riadku (vyskakovací panel; na šírku má toľko stĺpcov, aby nebol vyšší než okno). Karta sa prepne podľa spusteného príkazu (tlačidlo, alias v príkazovom riadku, Enter-opakovanie, okamžité príkazy ako DXFEXPORT); ručne zvolená karta platí do ďalšieho príkazu.
+- **Výpočet z veľkosti okna:** `planRibbon` (`src/ui/ribbonLayout.ts`) z aktuálnej šírky (na výšku) alebo výšky (na šírku), meranej ResizeObserverom; žiadna pevná šírka zariadenia. Príklad karty Upraviť (od KONTROLA 17 nástrojov): 412 px → 8 + ⋯, 384 px → 7 + ⋯, 360 px → 7 + ⋯ (predtým 9 nástrojov: 412 px → 9). Piata karta CNC zabrala miesto pevným tlačidlám: na výšku sa zmestia 3 pri 412 a 384 px (Späť, Znovu, Vrstvy) a 2 pri 360 px; zvyšok je v menu ⋯.
 - **Na šírku (telefón, výška ≤ 600 px):** ribbon je zvislá lišta vľavo – stĺpec kariet + pevných tlačidiel a stĺpec nástrojov aktívnej karty; príkazový panel a klávesnica vpravo. Menu ⋯ sa na šírku otvára cez celé okno v dvoch stĺpcoch; ťuknutie mimo menu ho zavrie.
 - **Klávesnica:** prepínač ⌨ v stavovom riadku ju skryje, plátno sa zväčší; Esc a Enter ostanú pri príkazovom riadku (44 px).
 - **Kóty:** na obrazovke text 13 px, šípka 9 px, odsadenia pomocných čiar 2/4 px, medzera textu 3 px – rovnaké pri každom zoome (`screenDimStyle`). DXF, výber a rozsah ostávajú v mm (ISO-25: 2,5 mm). Desatinná čiarka podľa STN bez zmeny. **Dôsledok:** pri silnom oddialení sa texty kót môžu prekrývať (sú väčšie ako v mm mierke výkresu).
@@ -438,6 +438,13 @@ Správanie, ktoré PLAN.md neurčoval presne; zvolené podľa AutoCAD-u, prípad
   - Kontúra prerušená medzerou alebo vetvením sa na pretnutia kontroluje len po jednotlivých častiach; po oprave treba kontrolu zopakovať.
   - Pomocné čiary a osi, ktoré nemajú prekážať, treba dať na skrytú alebo zamknutú vrstvu.
 - **Značky na výkrese (2026-12-22):** krúžky s pevnou veľkosťou na obrazovke, ktorými príkazy ukazujú miesto problému. Ak niektorá nie je vo výreze, zobrazí sa celý výkres. Ostanú aj po skončení príkazu; zmaže ich Esc, zmena výkresu alebo ďalší príkaz (okrem ZOOM). Neukladajú sa ani neexportujú.
+- **Karta CNC (F3, 2026-12-23):** všetky zmeny idú cez Späť/Znovu a ukladajú sa do projektu. Nezadaná hodnota ostáva prázdna, nič sa nedopĺňa.
+  - **PRIPRAVA / SETUP** – panel: verzia softvéru TNC (výber 34059x-01 až -11 a -16 až -18; číslovanie preskočilo z 11 na 16), nulový bod, polotovar, bezpečná výška Z.
+  - **POLOTOVAR / STOCK** – dva rohy vo výkrese, potom Z vrchu a Z spodku od nulového bodu. Na výkrese čiarkovaný fialový obdĺžnik.
+  - **NULOVYBOD / DATUM** – bod výkresu, ktorý bude X0 Y0 programu. Na výkrese fialový terčík s pevnou veľkosťou.
+  - **NASTROJE / TOOLS** – zoznam nástrojov: T, R, S, F. Neplatná hodnota sa odmietne s dôvodom a pôvodná ostane; desatinná čiarka sa berie ako bodka. Zmazaním použitého nástroja ostane operácia bez nástroja.
+  - Kým je panel otvorený, klávesnica aplikácie je skrytá (polia používajú systémovú).
+  - Nový výkres, otvorenie projektu aj import DXF nahradia aj CNC dáta (krok Späť ich vráti).
 
 ---
 

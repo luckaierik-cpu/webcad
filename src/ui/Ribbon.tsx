@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import type { CamPanelId } from '../app/controller';
 import { sk } from '../i18n/sk';
 import type { InstantCommand } from '../tools/registry';
 import { RIBBON_FIXED, RIBBON_TABS, type RibbonFixedId } from '../tools/ribbon';
@@ -10,6 +11,9 @@ import { useStore } from './useStore';
 
 /** Landscape phone: the ribbon becomes a vertical bar on the left (same rule as the CSS grid). */
 const VERTICAL_QUERY = '(orientation: landscape) and (max-height: 600px)';
+
+/** Command that opens each CNC panel; its button is lit while the panel is open. */
+const CAM_PANELS: Readonly<Record<CamPanelId, InstantCommand>> = { setup: 'camSetup', tools: 'camTools' };
 
 /** Current ribbon orientation and its length along the main axis (width or height), in px. */
 function useRibbonSize(ref: React.RefObject<HTMLElement | null>): { vertical: boolean; size: number } {
@@ -34,7 +38,7 @@ function useRibbonSize(ref: React.RefObject<HTMLElement | null>): { vertical: bo
 }
 
 /**
- * AutoCAD-style ribbon: tabs (Kresliť | Upraviť | Kóty | Súbor), the fixed buttons beside them while
+ * AutoCAD-style ribbon: tabs (Kresliť | Upraviť | Kóty | Súbor | CNC), the fixed buttons beside them while
  * they fit (the ··· menu always has them), and one row of buttons of the active tab. What fits is
  * computed from the current window size; buttons that do not fit behind "···" in the row.
  * Landscape phone: the same ribbon as a vertical bar on the left.
@@ -48,6 +52,7 @@ export function Ribbon() {
   const canUndo = useStore(c.store, (s) => s.canUndo);
   const canRedo = useStore(c.store, (s) => s.canRedo);
   const layersOpen = useStore(c.store, (s) => s.layersOpen);
+  const camPanel = useStore(c.store, (s) => s.camPanel);
   const [more, setMore] = useState(false);
   useEffect(() => setMore(false), [tab, vertical, size]);
 
@@ -60,7 +65,7 @@ export function Ribbon() {
     return (
       <button
         key={id}
-        className={`tool${active === id ? ' active' : ''}`}
+        className={`tool${active === id || (camPanel && CAM_PANELS[camPanel] === id) ? ' active' : ''}`}
         onClick={() => {
           setMore(false);
           if (tool) c.startTool(tool);

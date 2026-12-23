@@ -3,7 +3,7 @@
  * next to the tabs while they fit. Plain ids only: the ui turns them into buttons, the app uses
  * tabOfItem to switch the tab when a command is started (by button, alias or Enter-repeat).
  */
-export type RibbonTabId = 'draw' | 'modify' | 'dim' | 'file';
+export type RibbonTabId = 'draw' | 'modify' | 'dim' | 'file' | 'cnc';
 
 export interface RibbonTab {
   readonly id: RibbonTabId;
@@ -16,6 +16,7 @@ export const RIBBON_TABS: readonly RibbonTab[] = [
   { id: 'modify', items: ['erase', 'move', 'copy', 'rotate', 'mirror', 'offset', 'trim', 'extend', 'fillet', 'scale', 'array', 'explode', 'join', 'editText', 'contour', 'holes', 'check'] },
   { id: 'dim', items: ['dimLinear', 'dimAligned', 'dimRadius', 'dimDiameter'] },
   { id: 'file', items: ['newDrawing', 'open', 'save', 'dxfExport', 'dxfImport'] },
+  { id: 'cnc', items: ['camSetup', 'stock', 'datum', 'camTools'] },
 ];
 
 /** Buttons beside the tabs, in display order; those that do not fit are dropped from the end (they are always in the ··· menu). */

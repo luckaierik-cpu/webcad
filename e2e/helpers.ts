@@ -1,4 +1,5 @@
 import { expect, type Locator, type Page } from '@playwright/test';
+import type { CamData } from '../src/model/cam';
 import { tabOfItem } from '../src/tools/ribbon';
 
 export interface Vec {
@@ -21,6 +22,8 @@ export interface DebugState {
   fileName: string | null;
   restoreOffer: { savedAt: number; count: number } | null;
   autosavePending: boolean;
+  cam: CamData;
+  camDrawn: { datum: Vec | null; stock: { min: Vec; max: Vec } | null } | null;
   marks: Array<{ kind: string; point: Vec }>;
   texts: Array<{ value: string; x: number; y: number; px: number; width: number }>;
   dimensions: Array<{ value: string; text: { x: number; y: number; px: number; width: number }; arrows: Array<{ x: number; y: number }> }>;

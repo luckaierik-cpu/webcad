@@ -19,6 +19,13 @@ const problems = {
   overlap: 'Čiary na sebe',
 } as const;
 
+/** Length in messages and panels: at most 3 decimals, no trailing zeros. */
+const mm = (v: number): string => String(Number(v.toFixed(3)) + 0);
+interface Box {
+  readonly min: { readonly x: number; readonly y: number; readonly z: number };
+  readonly max: { readonly x: number; readonly y: number; readonly z: number };
+}
+
 export const sk = {
   appName: 'WebCAD',
   tools: {
@@ -61,6 +68,10 @@ export const sk = {
     save: 'Uložiť projekt',
     dxfExport: 'Export DXF',
     dxfImport: 'Import DXF',
+    camSetup: 'Príprava programu',
+    stock: 'Polotovar',
+    datum: 'Nulový bod',
+    camTools: 'Nástroje',
   },
   /** Short toolbar labels (portrait layout, ~412 px wide). */
   toolsShort: {
@@ -100,12 +111,17 @@ export const sk = {
     save: 'Uložiť',
     dxfExport: 'DXF ↓',
     dxfImport: 'DXF ↑',
+    camSetup: 'Príprava',
+    stock: 'Polotovar',
+    datum: 'Nul. bod',
+    camTools: 'Nástroje',
   },
   ribbon: {
     draw: 'Kresliť',
     modify: 'Upraviť',
     dim: 'Kóty',
     file: 'Súbor',
+    cnc: 'CNC',
     tabs: 'Karty nástrojov',
     more: 'Ďalšie nástroje',
   },
@@ -202,6 +218,11 @@ export const sk = {
     contourTolerance: (v: number) => `Tolerancia – najväčšia medzera v kontúre <${v}>`,
     editTextSelect: 'Vyberte text na úpravu (Enter = koniec):',
     editTextContent: 'Obsah textu (Enter = potvrdiť)',
+    stockFirst: 'Prvý roh polotovaru:',
+    stockSecond: 'Protiľahlý roh polotovaru:',
+    stockTop: 'Z vrchu polotovaru od nulového bodu (mm):',
+    stockBottom: 'Z spodku polotovaru od nulového bodu (mm):',
+    datum: 'Nulový bod programu (X0 Y0):',
   },
   problems,
   contourRoles,
@@ -345,6 +366,10 @@ export const sk = {
     autosaveQuota: 'Automatické ukladanie zlyhalo: úložisko prehliadača je plné (~5 MB). Uložte projekt do súboru!',
     autosaveUnavailable: 'Automatické ukladanie nie je dostupné (úložisko prehliadača je vypnuté). Ukladajte do súboru.',
     restored: 'Obnovený neuložený výkres.',
+    stockZOrder: 'Spodok polotovaru musí byť nižšie ako vrch.',
+    stockSet: (value: string) => `Polotovar: ${value}.`,
+    datumSet: (value: string) => `Nulový bod: ${value}.`,
+    camToolDetached: (n: number) => `Nástroj zmazaný. Operácie, ktoré ostali bez nástroja: ${n}.`,
     sampleOpened: 'Otvorená ukážka: dielec 200 × 100 (krok Späť vráti predchádzajúci výkres).',
   },
   files: {
@@ -354,6 +379,34 @@ export const sk = {
     discard: 'Zahodiť',
     defaultName: 'vykres',
     sampleName: 'ukazkovy-dielec',
+  },
+  cam: {
+    setupTitle: 'Príprava programu',
+    tncVersion: 'Verzia softvéru TNC 640',
+    tncVersionOption: (v: number) => `34059x-${String(v).padStart(2, '0')}`,
+    tncVersionHint: 'Posledné dve číslice čísla NC softvéru (napr. 340590-17). Na stroji sú v menu MOD, vo všeobecných informáciách.',
+    notSet: '— nezadané —',
+    datum: 'Nulový bod (X0 Y0)',
+    datumValue: (p: { x: number; y: number }) => `X ${mm(p.x)}, Y ${mm(p.y)} vo výkrese`,
+    stock: 'Polotovar',
+    stockValue: (s: Box) =>
+      `${mm(s.max.x - s.min.x)} × ${mm(s.max.y - s.min.y)} × ${mm(s.max.z - s.min.z)} mm, Z od ${mm(s.min.z)} do ${mm(s.max.z)}`,
+    safeZ: 'Bezpečná výška Z (mm)',
+    safeZHint: 'Výška od nulového bodu, v ktorej nástroj prechádza medzi operáciami.',
+    enter: 'Zadať',
+    change: 'Zmeniť',
+    toolsTitle: 'Nástroje',
+    newTool: 'Nový nástroj',
+    noTools: 'Zatiaľ žiadny nástroj.',
+    removeTool: 'Zmazať nástroj',
+    toolNumber: 'T – číslo',
+    toolRadius: 'R (mm)',
+    toolSpeed: 'S (ot/min)',
+    toolFeed: 'F (mm/min)',
+    invalid: (field: string, rule: string) => `${field}: ${rule}. Pôvodná hodnota ostala.`,
+    ruleNumber: 'zadajte číslo',
+    rulePositive: 'zadajte číslo väčšie ako 0',
+    ruleToolNumber: (max: number) => `zadajte celé číslo od 1 do ${max}`,
   },
   layers: {
     title: 'Vrstvy',

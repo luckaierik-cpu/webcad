@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import type { AppController } from '../app/controller';
+import { CamPanel } from './CamPanel';
 import { CommandPanel } from './CommandPanel';
 import { ControllerContext } from './context';
 import { Keypad } from './Keypad';
@@ -30,6 +31,7 @@ export function App({ controller }: { controller: AppController }) {
           <UpdateBanner />
           <RestoreBanner />
           <LayersPanel />
+          <CamPanel />
         </main>
         <aside className="side">
           <CommandPanel inputRef={inputRef} />

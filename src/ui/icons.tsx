@@ -234,6 +234,32 @@ export const icons: Record<string, ReactElement> = {
       <path d="M18 21v-6M15 18l3-3 3 3" />
     </svg>
   ),
+  camSetup: (
+    <svg viewBox="0 0 24 24" {...P}>
+      <path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1" />
+      <circle cx="15" cy="6" r="2" />
+      <circle cx="9" cy="12" r="2" />
+      <circle cx="17" cy="18" r="2" />
+    </svg>
+  ),
+  stock: (
+    <svg viewBox="0 0 24 24" {...P}>
+      <path d="M4 9l8-4 8 4-8 4zM4 9v6l8 4 8-4V9M12 13v6" />
+    </svg>
+  ),
+  datum: (
+    <svg viewBox="0 0 24 24" {...P}>
+      <circle cx="12" cy="12" r="6.5" />
+      <path d="M2.5 12h19M12 2.5v19" />
+      <path d="M12 12V5.5A6.5 6.5 0 0 1 18.5 12zM12 12v6.5A6.5 6.5 0 0 1 5.5 12z" fill="currentColor" stroke="none" />
+    </svg>
+  ),
+  camTools: (
+    <svg viewBox="0 0 24 24" {...P}>
+      <path d="M8 3h8v5H8zM9.5 8v9l2.5 4 2.5-4V8" />
+      <path d="m9.5 13 5-3M9.5 17l5-3" />
+    </svg>
+  ),
   eye: (
     <svg viewBox="0 0 24 24" {...P}>
       <path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12z" />

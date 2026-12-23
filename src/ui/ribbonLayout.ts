@@ -2,8 +2,11 @@
 export const BUTTON_PX = 44;
 /** Padding around the ribbon (both sides together). */
 export const RIBBON_PAD_PX = 4;
-/** Narrowest a tab may get (horizontal ribbon): "Kresliť" at 12 px plus padding. */
-export const TAB_MIN_PX = 52;
+/**
+ * Room one tab needs on average (horizontal ribbon). Tabs are as wide as their labels, at least 44 px:
+ * "Kresliť" and "Upraviť" take about 48 px at 12 px font size, the others less.
+ */
+export const TAB_MIN_PX = 48;
 
 /** Height of one button in the "more" popover, and the popover's padding and border (both sides together). */
 export const MORE_BUTTON_PX = 52;

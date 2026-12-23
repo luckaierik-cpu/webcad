@@ -14,7 +14,9 @@ export function Keypad() {
   const c = useController();
   const visible = useStore(c.store, (s) => s.keypadVisible);
   const systemKeyboard = useStore(c.store, (s) => s.systemKeyboard);
-  if (!visible) return null;
+  // The fields of the CNC panels use the system keyboard; without the keypad the panel gets its room.
+  const camPanel = useStore(c.store, (s) => s.camPanel);
+  if (!visible || camPanel) return null;
   const press = (k: string) => {
     if (k === 'esc') return c.escape();
     if (k === 'enter') return c.submitCommandLine();

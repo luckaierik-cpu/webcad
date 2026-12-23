@@ -5,6 +5,7 @@ import { primitivesOf } from '../geometry/primitives';
 import type { AnyShape, Primitive, TextShape } from '../geometry/shapes';
 import { textLength } from '../geometry/text';
 import { vec, type Vec2 } from '../geometry/vec';
+import type { CamData } from '../model/cam';
 import type { ReadonlyDocument } from '../model/document';
 import type { Entity, EntityId } from '../model/entities';
 import type { SnapResult } from '../snap/osnap';
@@ -57,6 +58,7 @@ const COLORS = {
   cursor: 'rgba(255,255,255,0.75)',
   snap: '#ffb000',
   mark: '#ff4d6d',
+  cam: '#c78bff',
   snapText: '#1f2329',
   windowStroke: '#4f9dff',
   windowFill: 'rgba(79,157,255,0.12)',
@@ -66,6 +68,9 @@ const COLORS = {
 
 /** Radius of the ring around a marked place (screen px). */
 const MARK_PX = 13;
+
+/** Radius of the program zero symbol (screen px). */
+const DATUM_PX = 9;
 
 const DIM_FONT = 'system-ui, sans-serif';
 /** Texts are drawn at this font size and scaled to their height and length in the drawing. */
@@ -89,6 +94,12 @@ export interface DrawnText {
   readonly width: number;
 }
 
+/** CAM data drawn in the last frame: program zero and the corners of the stock (screen px). */
+export interface DrawnCam {
+  readonly datum: Vec2 | null;
+  readonly stock: { readonly min: Vec2; readonly max: Vec2 } | null;
+}
+
 /** Draws a frame onto a 2D canvas. Reads the model; never modifies it. */
 export class CanvasRenderer {
   private readonly ctx: CanvasRenderingContext2D;
@@ -96,6 +107,9 @@ export class CanvasRenderer {
   drawnDimensions: DrawnDimension[] = [];
   /** Texts drawn in the last frame. */
   drawnTexts: DrawnText[] = [];
+
+  /** Program zero and stock drawn in the last frame (screen px). */
+  drawnCam: DrawnCam = { datum: null, stock: null };
 
   constructor(private readonly canvas: HTMLCanvasElement) {
     const ctx = canvas.getContext('2d');
@@ -158,6 +172,7 @@ export class CanvasRenderer {
     }
     ctx.globalAlpha = 1;
     ctx.lineWidth = 1;
+    this.drawCam(f.doc.cam, f.camera, f.viewport);
     if (f.selectionRect) this.drawSelectionRect(f.selectionRect, f.camera, f.viewport);
 
     if (f.preview.length) {
@@ -170,6 +185,42 @@ export class CanvasRenderer {
     if (f.marks.length) this.drawMarks(f.marks, f.camera, f.viewport);
     if (f.cursor) this.drawCursor(f.cursor, f.viewport);
     if (f.snap) this.drawSnap(f.snap, f.camera, f.viewport);
+  }
+
+  /** Stock as a dash-dot rectangle, program zero as the usual quartered circle with a fixed screen size. */
+  private drawCam(cam: CamData, camera: Camera, vp: Viewport): void {
+    const { ctx } = this;
+    ctx.strokeStyle = COLORS.cam;
+    ctx.fillStyle = COLORS.cam;
+    ctx.lineWidth = 1.5;
+    let stock: DrawnCam['stock'] = null;
+    if (cam.stock) {
+      stock = { min: worldToScreen(camera, vp, cam.stock.min), max: worldToScreen(camera, vp, cam.stock.max) };
+      const { min, max } = stock;
+      ctx.setLineDash([10, 4, 2, 4]);
+      ctx.strokeRect(min.x, max.y, max.x - min.x, min.y - max.y);
+      ctx.setLineDash([]);
+    }
+    const datum = cam.datum ? worldToScreen(camera, vp, cam.datum) : null;
+    if (datum) {
+      const { x, y } = datum;
+      ctx.beginPath();
+      ctx.arc(x, y, DATUM_PX, 0, 2 * Math.PI);
+      ctx.moveTo(x - 1.7 * DATUM_PX, y);
+      ctx.lineTo(x + 1.7 * DATUM_PX, y);
+      ctx.moveTo(x, y - 1.7 * DATUM_PX);
+      ctx.lineTo(x, y + 1.7 * DATUM_PX);
+      ctx.stroke();
+      ctx.beginPath();
+      for (const start of [0, Math.PI]) {
+        ctx.moveTo(x, y);
+        ctx.arc(x, y, DATUM_PX, start, start + Math.PI / 2);
+        ctx.closePath();
+      }
+      ctx.fill();
+    }
+    ctx.lineWidth = 1;
+    this.drawnCam = { datum, stock };
   }
 
   /** Rings with a fixed screen size; crossings and overlaps have a cross inside, branches a dot. */

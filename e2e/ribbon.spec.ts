@@ -54,6 +54,8 @@ for (const w of WIDTHS) {
           await page.locator(`.ribbon [data-tab="${tab.id}"]`).tap();
           await expect(page.locator(`.ribbon [data-tab="${tab.id}"]`)).toHaveAttribute('aria-selected', 'true');
           await expectButtonsInView(page, '.ribbon', `tab ${tab.id}`);
+          const cut = await page.locator('.ribbon-tab').evaluateAll((els) => els.filter((el) => el.scrollWidth > el.clientWidth).map((el) => el.textContent));
+          expect(cut, 'tabs with a clipped label').toEqual([]);
           const more = page.locator('.ribbon [data-ribbon="more"]');
           const shown = await page.locator(`.ribbon-tools [data-tool]:visible`).count();
           let hidden = 0;
@@ -112,6 +114,33 @@ for (const w of WIDTHS) {
         }
       });
 
+      test('the CNC panels fit: every control is inside the window and at least 44 px', async ({ page }) => {
+        await page.locator('.ribbon [data-tab="cnc"]').tap();
+        await page.locator('.ribbon [data-tool="camTools"]').tap();
+        const panel = page.getByTestId('cam-panel');
+        await panel.locator('[data-action="new-tool"]').tap();
+        await panel.locator('[data-action="new-tool"]').tap();
+        for (const id of ['camTools', 'camSetup']) {
+          await page.locator(`.ribbon [data-tool="${id}"]`).tap();
+          const controls = panel.locator('button, input, select');
+          const n = await controls.count();
+          expect(n).toBeGreaterThan(3);
+          for (let i = 0; i < n; i++) {
+            const el = controls.nth(i);
+            await el.scrollIntoViewIfNeeded();
+            const b = (await el.boundingBox())!;
+            const what = `${id}: ${await el.evaluate((e) => e.outerHTML.slice(0, 120))} ${JSON.stringify(b)}`;
+            expect(b.x, what).toBeGreaterThanOrEqual(-0.5);
+            expect(b.x + b.width, what).toBeLessThanOrEqual(viewport.width + 0.5);
+            expect(b.y + b.height, what).toBeLessThanOrEqual(viewport.height + 0.5);
+            expect(b.width, what).toBeGreaterThanOrEqual(43.5);
+            expect(b.height, what).toBeGreaterThanOrEqual(43.5);
+          }
+          const [sw, cw] = await panel.locator('.cam-body').evaluate((el) => [el.scrollWidth, el.clientWidth]);
+          expect(sw, `${id} overflows horizontally`).toBeLessThanOrEqual(cw);
+        }
+      });
+
       if (landscape) {
         test('the ribbon is a vertical bar on the left edge', async ({ page }) => {
           const r = (await page.locator('.ribbon').boundingBox())!;
@@ -163,12 +192,19 @@ test.describe('behaviour (412×915)', () => {
       ['TEXT', 'draw'],
       ['KRUZNICA', 'draw'],
       ['ODSAD', 'modify'],
+      ['POLOTOVAR', 'cnc'],
+      ['KRUZNICA', 'draw'],
+      ['NASTROJE', 'cnc'],
     ] as const) {
       await page.locator('[data-key="esc"]').tap();
       await cmd.fill(text);
       await cmd.press('Enter');
       await expect.poll(selected, text).toBe(tab);
     }
+    // A command typed over an open panel closes the panel and brings the keypad back.
+    await cmd.fill('KRUZNICA');
+    await cmd.press('Enter');
+    await expect(page.getByTestId('cam-panel')).toHaveCount(0);
     // A manual tab choice sticks until the next command.
     await page.locator('[data-key="esc"]').tap();
     await page.locator('.ribbon [data-tab="file"]').tap();

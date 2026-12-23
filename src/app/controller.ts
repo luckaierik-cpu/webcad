@@ -3,10 +3,11 @@ import { rectFromCorners } from '../geometry/rect';
 import { isCurve } from '../geometry/shapes';
 import type { Mark } from '../geometry/mark';
 import type { Vec2 } from '../geometry/vec';
+import { SetCam } from '../commands/camCommands';
 import { LoadDocument } from '../commands/documentCommands';
 import { AddLayer, RemoveLayer, SetCurrentLayer, UpdateLayer } from '../commands/layerCommands';
 import { UndoStack } from '../commands/undoStack';
-import { EMPTY_CAM, isEmptyCam } from '../model/cam';
+import { EMPTY_CAM, isEmptyCam, isToolUsed, nextCamId, putTool, removeTool, type CamData, type CamTool, type CamToolId } from '../model/cam';
 import { CadDocument } from '../model/document';
 import type { CurveEntity, Entity, EntityId, LayerId } from '../model/entities';
 import type { DocumentSnapshot } from '../model/document';
@@ -66,6 +67,8 @@ function loadSettings(): Settings {
   }
 }
 
+export type CamPanelId = 'setup' | 'tools';
+
 export interface UiState {
   readonly prompt: string;
   readonly options: readonly PromptOption[];
@@ -91,6 +94,9 @@ export interface UiState {
   /** "Odobrať" toggle: picks and windows remove from the selection (touch alternative to Shift). */
   readonly removeMode: boolean;
   readonly layersOpen: boolean;
+  /** Open CNC panel, or null. */
+  readonly camPanel: CamPanelId | null;
+  readonly cam: CamData;
   /** Active ribbon tab: follows the started command, or the user's choice. */
   readonly ribbonTab: RibbonTabId;
   readonly layers: readonly Layer[];
@@ -168,6 +174,8 @@ export class AppController {
       selecting: true,
       removeMode: false,
       layersOpen: false,
+      camPanel: null,
+      cam: this.doc.cam,
       ribbonTab: 'draw',
       layers: this.doc.layers(),
       currentLayerId: this.doc.currentLayerId,
@@ -380,6 +388,10 @@ export class AppController {
         return void this.exportDxf();
       case 'dxfImport':
         return void this.importDxf();
+      case 'camSetup':
+        return this.setCamPanel('setup');
+      case 'camTools':
+        return this.setCamPanel('tools');
     }
   }
 
@@ -578,7 +590,7 @@ export class AppController {
 
   // ---- layers (all changes are undoable document commands) ----
   setLayersOpen(open: boolean): void {
-    this.store.set({ layersOpen: open });
+    this.store.set(open ? { layersOpen: true, camPanel: null } : { layersOpen: false });
   }
 
   /** Validates a layer name; returns an error message or null. */
@@ -658,6 +670,39 @@ export class AppController {
     return msg;
   }
 
+  // ---- CNC (all changes are undoable document commands) ----
+  setCamPanel(camPanel: CamPanelId | null): void {
+    this.store.set(camPanel ? { camPanel, layersOpen: false } : { camPanel: null });
+  }
+
+  setTncVersion(tncVersion: number | null): void {
+    this.updateCam({ ...this.doc.cam, tncVersion }, sk.cam.tncVersion);
+  }
+
+  setSafeZ(safeZ: number | null): void {
+    this.updateCam({ ...this.doc.cam, safeZ }, sk.cam.safeZ);
+  }
+
+  addCamTool(): void {
+    const { cam } = this.doc;
+    const tool: CamTool = { id: nextCamId(cam.tools, 't'), number: null, radius: null, speed: null, feed: null };
+    this.updateCam(putTool(cam, tool), sk.cam.newTool);
+  }
+
+  updateCamTool(tool: CamTool): void {
+    this.updateCam(putTool(this.doc.cam, tool), sk.tools.camTools);
+  }
+
+  removeCamTool(id: CamToolId): void {
+    const { cam } = this.doc;
+    if (isToolUsed(cam, id)) this.message(sk.messages.camToolDetached(cam.operations.filter((o) => o.toolId === id).length));
+    this.updateCam(removeTool(cam, id), sk.cam.removeTool);
+  }
+
+  private updateCam(cam: CamData, label: string): void {
+    this.undoStack.execute(new SetCam(cam, label));
+  }
+
   undo(): void {
     if (this.runner.activeTool) this.runner.cancel();
     const c = this.undoStack.undo();
@@ -727,6 +772,8 @@ export class AppController {
       dimensions: this.renderer?.drawnDimensions ?? [],
       texts: this.renderer?.drawnTexts ?? [],
       marks: this.marks,
+      cam: this.doc.cam,
+      camDrawn: this.renderer?.drawnCam ?? null,
     };
   }
 
@@ -763,6 +810,7 @@ export class AppController {
   }
 
   private syncRunner(): void {
+    if (this.runner.activeTool && this.store.get().camPanel) this.setCamPanel(null); // it would cover the drawing
     const wasActive = this.store.get().activeToolId !== null;
     const active = this.runner.activeTool;
     // AutoCAD clears the selection when a command ends.
@@ -796,7 +844,7 @@ export class AppController {
     // Drop selected entities that were deleted or became unselectable (hidden/locked layer).
     const keep = [...this.selection].filter((id) => this.isSelectable(id));
     if (keep.length !== this.selection.size) this.setSelection(keep);
-    this.store.set({ layers: this.doc.layers(), currentLayerId: this.doc.currentLayerId });
+    this.store.set({ layers: this.doc.layers(), currentLayerId: this.doc.currentLayerId, cam: this.doc.cam });
     this.requestRender();
   }
 
