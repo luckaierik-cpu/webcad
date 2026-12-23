@@ -1,4 +1,5 @@
 import { EMPTY_BBOX, bboxOfShape, bboxUnion, type BBox } from '../geometry/bbox';
+import { EMPTY_CAM, type CamData } from './cam';
 import type { Entity, EntityId, LayerId } from './entities';
 import { defaultLayer, DEFAULT_LAYER_ID, type Layer } from './layer';
 
@@ -7,6 +8,7 @@ export interface DocumentSnapshot {
   readonly layers: readonly Layer[];
   readonly entities: readonly Entity[];
   readonly currentLayerId: LayerId;
+  readonly cam: CamData;
 }
 
 /** Read-only view of a drawing, handed to tools, renderers and UI. */
@@ -14,6 +16,8 @@ export interface ReadonlyDocument {
   /** Increments on every change; cheap change detection for renderers. */
   readonly revision: number;
   readonly currentLayerId: LayerId;
+  /** Stock, datum, tools and operations for the TNC 640. */
+  readonly cam: CamData;
   entities(): Iterable<Entity>;
   entity(id: EntityId): Entity | undefined;
   entityCount(): number;
@@ -34,6 +38,7 @@ export interface MutableDocument extends ReadonlyDocument {
   putLayer(layer: Layer, index?: number): void;
   removeLayer(id: LayerId): void;
   setCurrentLayer(id: LayerId): void;
+  setCam(cam: CamData): void;
   /** Replaces the whole content (layers must include layer 0 and the current layer). */
   replaceContent(s: DocumentSnapshot): void;
 }
@@ -53,6 +58,7 @@ export class CadDocument implements MutableDocument {
   private nextLayerId = 1;
   revision = 0;
   currentLayerId: LayerId = DEFAULT_LAYER_ID;
+  cam: CamData = EMPTY_CAM;
 
   entities(): Iterable<Entity> {
     return this.entityMap.values();
@@ -75,7 +81,7 @@ export class CadDocument implements MutableDocument {
     return b;
   }
   snapshot(): DocumentSnapshot {
-    return { layers: this.layerList, entities: [...this.entityMap.values()], currentLayerId: this.currentLayerId };
+    return { layers: this.layerList, entities: [...this.entityMap.values()], currentLayerId: this.currentLayerId, cam: this.cam };
   }
   /** Allocates a fresh entity id (not reused after undo, never equal to a loaded id). */
   allocId(): EntityId {
@@ -125,6 +131,11 @@ export class CadDocument implements MutableDocument {
     this.touch();
   }
 
+  setCam(cam: CamData): void {
+    this.cam = cam;
+    this.touch();
+  }
+
   replaceContent(s: DocumentSnapshot): void {
     if (!s.layers.some((l) => l.id === DEFAULT_LAYER_ID)) throw new Error('Layer 0 missing');
     if (!s.layers.some((l) => l.id === s.currentLayerId)) throw new Error(`Unknown layer ${s.currentLayerId}`);
@@ -137,6 +148,7 @@ export class CadDocument implements MutableDocument {
     this.layerList = [...s.layers];
     for (const l of s.layers) this.reserveIds(null, l.id);
     this.currentLayerId = s.currentLayerId;
+    this.cam = s.cam;
     this.touch();
   }
 

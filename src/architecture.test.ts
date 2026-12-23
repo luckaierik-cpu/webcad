@@ -4,7 +4,8 @@ import { describe, expect, it } from 'vitest';
 
 /**
  * Enforces the layering rules from CLAUDE.md:
- * util → geometry → model → commands → tools/snap/io → render/input/ui/app.
+ * util → geometry → model → cam/commands → tools/snap/io → render/input/ui/app (cam and commands stay
+ * independent of each other; snap does not know cam).
  * A module may import only from its own layer or lower ones; geometry and model must not touch DOM/React.
  */
 const SRC = join(__dirname);
@@ -13,17 +14,18 @@ const ALLOWED: Record<string, readonly string[]> = {
   geometry: ['util'],
   model: ['util', 'geometry'],
   commands: ['util', 'geometry', 'model'],
+  cam: ['util', 'geometry', 'model'],
   i18n: [],
-  tools: ['util', 'geometry', 'model', 'commands', 'i18n'],
+  tools: ['util', 'geometry', 'model', 'cam', 'commands', 'i18n'],
   snap: ['util', 'geometry', 'model'],
-  io: ['util', 'geometry', 'model'],
+  io: ['util', 'geometry', 'model', 'cam'],
   input: ['util', 'geometry'],
-  render: ['util', 'geometry', 'model', 'snap', 'i18n'],
-  app: ['util', 'geometry', 'model', 'commands', 'tools', 'snap', 'io', 'input', 'render', 'i18n'],
-  ui: ['util', 'geometry', 'model', 'commands', 'tools', 'snap', 'io', 'input', 'render', 'i18n', 'app'],
+  render: ['util', 'geometry', 'model', 'cam', 'snap', 'i18n'],
+  app: ['util', 'geometry', 'model', 'cam', 'commands', 'tools', 'snap', 'io', 'input', 'render', 'i18n'],
+  ui: ['util', 'geometry', 'model', 'cam', 'commands', 'tools', 'snap', 'io', 'input', 'render', 'i18n', 'app'],
 };
 /** io is pure too: file formats are strings in / strings out; browser storage is injected by app. */
-const PURE_LAYERS = ['util', 'geometry', 'model', 'commands', 'tools', 'snap', 'io'];
+const PURE_LAYERS = ['util', 'geometry', 'model', 'cam', 'commands', 'tools', 'snap', 'io'];
 /** Only src/input may read raw pointer / keyboard / wheel events; everyone else consumes InputActions. */
 const RAW_INPUT = [
   /addEventListener\(\s*['"`](pointer|key|wheel|mouse|touch|contextmenu)/,

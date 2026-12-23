@@ -61,7 +61,7 @@ test.describe('project files and autosave', () => {
     const [download] = await Promise.all([page.waitForEvent('download'), command(page, 'ULOZ')]);
     expect(download.suggestedFilename()).toBe('vykres.webcad.json');
     const json = JSON.parse(readFileSync((await download.path())!, 'utf8'));
-    expect(json).toMatchObject({ format: 'webcad', version: 1, units: 'mm' });
+    expect(json).toMatchObject({ format: 'webcad', version: 2, units: 'mm' });
     expect(json.entities).toHaveLength(5);
     expect(await history(page)).toContain('Uložené: vykres.webcad.json');
     expect((await state(page)).dirty).toBe(false);

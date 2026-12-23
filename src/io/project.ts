@@ -1,12 +1,24 @@
 import { normalizeAngle } from '../geometry/angle';
 import type { DimType, PolyVertex } from '../geometry/shapes';
+import {
+  CYCLE_PARAMS,
+  DRILL_CYCLES,
+  EMPTY_CAM,
+  type CamData,
+  type CamTool,
+  type CycleParam,
+  type DrillCycle,
+  type HoleRef,
+  type Operation,
+  type Stock,
+} from '../model/cam';
 import type { DocumentSnapshot } from '../model/document';
 import type { Entity } from '../model/entities';
 import { DEFAULT_LAYER_ID, type Layer } from '../model/layer';
 
 /** Project file format (PLAN.md 3.10). */
 export const PROJECT_FORMAT = 'webcad';
-export const PROJECT_VERSION = 1;
+export const PROJECT_VERSION = 2;
 export const PROJECT_EXTENSION = '.webcad.json';
 
 export interface ProjectView {
@@ -38,15 +50,18 @@ export function serializeProject(snapshot: DocumentSnapshot, view: ProjectView |
     currentLayerId: snapshot.currentLayerId,
     layers: snapshot.layers,
     entities: snapshot.entities,
+    cam: snapshot.cam,
     view,
   });
 }
 
 /**
  * Upgrades older file versions step by step: MIGRATIONS[v] turns version v into v + 1.
- * Version 1 is the first released format, so there is nothing to migrate yet.
+ * 1 → 2: CAM data added; an older project opens with nothing entered.
  */
-const MIGRATIONS: Readonly<Record<number, (raw: Record<string, unknown>) => Record<string, unknown>>> = {};
+const MIGRATIONS: Readonly<Record<number, (raw: Record<string, unknown>) => Record<string, unknown>>> = {
+  1: (raw) => ({ ...raw, cam: EMPTY_CAM }),
+};
 
 class Invalid extends Error {
   constructor(readonly path: string) {
@@ -167,6 +182,87 @@ function parseEntity(v: unknown, path: string): Entity {
   }
 }
 
+/** Number, or null for a value the user has not entered; a missing field is an error. */
+const numOrNull = (o: Obj, key: string, path: string): number | null => (o[key] === null ? null : num(o, key, path));
+
+function list<T>(o: Obj, key: string, path: string, item: (v: unknown, path: string) => T): T[] {
+  const v = o[key];
+  if (!Array.isArray(v)) throw new Invalid(`${path}.${key}`);
+  return v.map((x, i) => item(x, `${path}.${key}[${i}]`));
+}
+
+function uniqueIds(items: readonly { readonly id: string }[], path: string): void {
+  const ids = new Set<string>();
+  items.forEach((it, i) => {
+    if (ids.has(it.id)) throw new Invalid(`${path}[${i}].id`);
+    ids.add(it.id);
+  });
+}
+
+function parseStock(v: unknown, path: string): Stock {
+  const o = obj(v, path);
+  const corner = (key: string) => ({ ...point(o, key, path), z: num(obj(o[key], `${path}.${key}`), 'z', `${path}.${key}`) });
+  const min = corner('min');
+  const max = corner('max');
+  if (!(min.x < max.x && min.y < max.y && min.z < max.z)) throw new Invalid(path);
+  return { min, max };
+}
+
+function parseTool(v: unknown, path: string): CamTool {
+  const o = obj(v, path);
+  return {
+    id: str(o, 'id', path),
+    number: numOrNull(o, 'number', path),
+    radius: numOrNull(o, 'radius', path),
+    speed: numOrNull(o, 'speed', path),
+    feed: numOrNull(o, 'feed', path),
+  };
+}
+
+function parseHoleRef(v: unknown, path: string): HoleRef {
+  const o = obj(v, path);
+  return { entityId: str(o, 'entityId', path), center: point(o, 'center', path), r: positive(o, 'r', path) };
+}
+
+function parseOperation(v: unknown, path: string): Operation {
+  const o = obj(v, path);
+  if (o.kind !== 'drill') throw new Invalid(`${path}.kind`);
+  if (!(DRILL_CYCLES as readonly unknown[]).includes(o.cycle)) throw new Invalid(`${path}.cycle`);
+  const raw = obj(o.q, `${path}.q`);
+  const q: Partial<Record<CycleParam, number>> = {};
+  for (const key of CYCLE_PARAMS) if (raw[key] !== undefined) q[key] = num(raw, key, `${path}.q`);
+  return {
+    id: str(o, 'id', path),
+    kind: 'drill',
+    cycle: o.cycle as DrillCycle,
+    toolId: o.toolId === null ? null : str(o, 'toolId', path),
+    coolant: o.coolant === null ? null : bool(o, 'coolant', path),
+    holes: list(o, 'holes', path, parseHoleRef),
+    q,
+  };
+}
+
+function parseCam(v: unknown): CamData {
+  const o = obj(v, 'cam');
+  const tncVersion = numOrNull(o, 'tncVersion', 'cam');
+  if (tncVersion !== null && !(Number.isInteger(tncVersion) && tncVersion > 0)) throw new Invalid('cam.tncVersion');
+  const tools = list(o, 'tools', 'cam', parseTool);
+  const operations = list(o, 'operations', 'cam', parseOperation);
+  uniqueIds(tools, 'cam.tools');
+  uniqueIds(operations, 'cam.operations');
+  operations.forEach((op, i) => {
+    if (op.toolId !== null && !tools.some((t) => t.id === op.toolId)) throw new Invalid(`cam.operations[${i}].toolId`);
+  });
+  return {
+    tncVersion,
+    stock: o.stock === null ? null : parseStock(o.stock, 'cam.stock'),
+    datum: o.datum === null ? null : point(o, 'datum', 'cam'),
+    safeZ: numOrNull(o, 'safeZ', 'cam'),
+    tools,
+    operations,
+  };
+}
+
 function parseView(v: unknown): ProjectView | null {
   if (!isObj(v)) return null;
   const { cx, cy, scale } = v;
@@ -217,7 +313,7 @@ export function parseProject(text: string): ProjectParseResult {
     const current = typeof data.currentLayerId === 'string' && layerIds.has(data.currentLayerId)
       ? data.currentLayerId
       : DEFAULT_LAYER_ID;
-    return { ok: true, data: { snapshot: { layers, entities, currentLayerId: current }, view: parseView(data.view) } };
+    return { ok: true, data: { snapshot: { layers, entities, currentLayerId: current, cam: parseCam(data.cam) }, view: parseView(data.view) } };
   } catch (e) {
     if (e instanceof Invalid) return { ok: false, error: { code: 'invalid', path: e.path } };
     throw e;

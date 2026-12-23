@@ -1,3 +1,4 @@
+import { EMPTY_CAM } from '../../model/cam';
 import { angleOf, degToRad, normalizeAngle } from '../../geometry/angle';
 import { textLength } from '../../geometry/text';
 import { mirrorShape } from '../../geometry/transform';
@@ -195,7 +196,7 @@ export function readDxf(text: string, ids: DxfIds): DxfReadResult {
   return {
     ok: true,
     data: {
-      snapshot: { layers, entities, currentLayerId: DEFAULT_LAYER_ID },
+      snapshot: { layers, entities, currentLayerId: DEFAULT_LAYER_ID, cam: EMPTY_CAM },
       total,
       skipped,
       units,

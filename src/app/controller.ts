@@ -6,6 +6,7 @@ import type { Vec2 } from '../geometry/vec';
 import { LoadDocument } from '../commands/documentCommands';
 import { AddLayer, RemoveLayer, SetCurrentLayer, UpdateLayer } from '../commands/layerCommands';
 import { UndoStack } from '../commands/undoStack';
+import { EMPTY_CAM, isEmptyCam } from '../model/cam';
 import { CadDocument } from '../model/document';
 import type { CurveEntity, Entity, EntityId, LayerId } from '../model/entities';
 import type { DocumentSnapshot } from '../model/document';
@@ -384,7 +385,7 @@ export class AppController {
 
   // ---- files (open / new / import replace the drawing as one undoable step) ----
   newDrawing(): void {
-    this.loadSnapshot({ layers: [defaultLayer()], entities: [], currentLayerId: DEFAULT_LAYER_ID }, sk.tools.newDrawing);
+    this.loadSnapshot({ layers: [defaultLayer()], entities: [], currentLayerId: DEFAULT_LAYER_ID, cam: EMPTY_CAM }, sk.tools.newDrawing);
     this.setFile(null, false);
     this.message(sk.messages.newDrawing);
   }
@@ -546,9 +547,10 @@ export class AppController {
     const parsed = parseProject(rec.project);
     if (!parsed.ok) return;
     // Saved (or empty) drawings are not offered: the file holds them. Start with an empty drawing.
-    if (!rec.dirty || parsed.data.snapshot.entities.length === 0) return;
+    const s = parsed.data.snapshot;
+    if (!rec.dirty || (s.entities.length === 0 && isEmptyCam(s.cam))) return;
     this.pendingRestore = { data: parsed.data, name: rec.name };
-    this.store.set({ restoreOffer: { savedAt: rec.savedAt, count: parsed.data.snapshot.entities.length } });
+    this.store.set({ restoreOffer: { savedAt: rec.savedAt, count: s.entities.length } });
   }
 
   private scheduleAutosave(): void {

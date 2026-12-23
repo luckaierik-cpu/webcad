@@ -11,6 +11,7 @@ import { defaultLayer } from '../../model/layer';
 import { readDxf, type DxfIds } from './reader';
 import { dxfText, dxfUnicodeText, formatNumber, fromDxfText, tokenize } from './tokens';
 import { dxfLayerNames, writeDxf } from './writer';
+import { EMPTY_CAM } from '../../model/cam';
 
 function idSource(): DxfIds {
   let e = 0;
@@ -36,6 +37,7 @@ const rect = polylineShape(
 const doc: DocumentSnapshot = {
   layers,
   currentLayerId: '0',
+  cam: EMPTY_CAM,
   entities: [
     makeEntity(lineShape(vec(0, 0), vec(10, 5)), 'a', '0'),
     makeEntity(circleShape(vec(50, 25), 10), 'b', 'l1'),
@@ -156,7 +158,7 @@ describe('DXF writer (R12)', () => {
   });
 
   it('writes an empty drawing', () => {
-    const empty = writeDxf({ layers: [defaultLayer()], entities: [], currentLayerId: '0' });
+    const empty = writeDxf({ layers: [defaultLayer()], entities: [], currentLayerId: '0', cam: EMPTY_CAM });
     expect(empty).toContain('ENTITIES');
     const r = readDxf(empty, idSource());
     expect(r.ok && r.data.snapshot.entities).toEqual([]);

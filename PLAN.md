@@ -210,7 +210,7 @@ Na dotyku neexistuje „hover“, takže nie je čo prichytiť pred kliknutím. 
 
 ### 3.10 Súbory (M3)
 
-- **Projekt JSON**: `{ format: "webcad", version: 1, units: "mm", layers, entities, view }`, s migráciami podľa `version`. Validácia pri otvorení. **Od F3 verzia 2** (pribudnú CAM dáta) s migráciou z verzie 1; staré projekty sa musia dať otvoriť.
+- **Projekt JSON**: `{ format: "webcad", version: 2, units: "mm", layers, entities, cam, view }`, s migráciami podľa `version`. Validácia pri otvorení. **Verzia 2 (F3)** pridala `cam`: verziu softvéru TNC, polotovar, nulový bod, bezpečnú výšku, nástroje a operácie. Projekt verzie 1 sa otvorí bez zmeny výkresu, CAM dáta sú prázdne. Hodnota, ktorú používateľ nezadal, je `null` alebo chýba – aplikácia nič nedopĺňa. Staršia aplikácia súbor verzie 2 odmietne s hlásením, že je z novšej verzie.
 - **Autosave**: localStorage, debounce ~1 s po každej zmene; pri štarte ponuka „Obnoviť neuložený výkres?“. Limit ~5 MB – pri prekročení upozornenie (nie tichá strata).
 - Uloženie/otvorenie: na Android Chrome nie je File System Access API → stiahnutie súboru (`<a download>`) a `<input type="file">`; na desktop Chrome sa použije `showSaveFilePicker`, ak je k dispozícii.
 - **DXF export R12 (AC1009)**: sekcie HEADER (`$ACADVER AC1009`, `$EXTMIN/MAX`), TABLES (LTYPE CONTINUOUS, LAYER s ACI a znamienkom pre vypnutú vrstvu, STYLE STANDARD), BLOCKS, ENTITIES. Mapovanie: LINE, CIRCLE, ARC, polyline → `POLYLINE/VERTEX/SEQEND` s bulge (R12 nemá LWPOLYLINE), kóta → `DIMENSION` + anonymný blok `*Dn` s vykreslenou geometriou (tak to R12 vyžaduje; čítačky, ktoré DIMENSION nepodporujú, aspoň zobrazia blok).

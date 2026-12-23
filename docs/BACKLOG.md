@@ -39,7 +39,7 @@ Hotovo, keď: dodané DXF sedia s kontrolou cez ezdxf na ±0,01 mm. Riziko: SPLI
 Hotovo, keď: v ukážkovom dielci nájde 1 obrys, 4× Ø12, Ø40 a drážku; medzeru 0,005 mm spojí, 0,5 mm ohlási a ukáže. Riziko: takmer dotýkajúce sa čiary z cudzích DXF.
 
 ### F3 – CAM 2,5D pre TNC 640 · L (po F2)
-- [ ] **Základ** – vrstva `cam` a jej pravidlo v `src/architecture.test.ts`; projekt JSON verzia 2 s migráciou z verzie 1.
+- [x] **Základ** – vrstva `cam` a jej pravidlo v `src/architecture.test.ts`; projekt JSON verzia 2 s migráciou z verzie 1.
 - [ ] **Verzia softvéru TNC** – nastavenie **bez predvolenej hodnoty**; kým nie je zadaná, **export `.H` je blokovaný** a hlásenie povie prečo. Podľa verzie sa rozhodne o parametri Q438 v cykle 24. (Verziu overí používateľ na stroji.)
 - [ ] **Nástroje** – vlastný zoznam (T, R, S, F) a import TOOL.T **len na čítanie; žiadny export TOOL.T**.
 - [ ] **Operácie** – polotovar, nulový bod, zoznam operácií, karta CNC v ribbone.
